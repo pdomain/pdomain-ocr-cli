@@ -30,22 +30,29 @@ from pdomain_ocr_cli._ocr._hf_models import (
 
 
 @pytest.mark.parametrize(
-    ("kwargs", "expected_msg"),
+    ("detection", "recognition", "expected_flag"),
     [
-        ({"detection": "det.pt"}, "--detection requires its counterpart"),
-        ({"recognition": "rec.pt"}, "--recognition requires its counterpart"),
+        ("det.pt", None, "--local-detection-file"),
+        (None, "rec.pt", "--local-recognition-file"),
     ],
     ids=["detection_only", "recognition_only"],
 )
-def test_resolve_ocr_models_partial_input_exits(capsys, kwargs, expected_msg):
+def test_resolve_ocr_models_partial_input_exits(
+    capsys: pytest.CaptureFixture[str],
+    detection: str | None,
+    recognition: str | None,
+    expected_flag: str,
+) -> None:
     with pytest.raises(SystemExit) as exc_info:
-        resolve_ocr_models(hf_args(**kwargs))
+        resolve_ocr_models(hf_args(detection=detection, recognition=recognition))
     assert exc_info.value.code == 1
-    assert expected_msg in capsys.readouterr().err
+    assert capsys.readouterr().err == (
+        f"ERROR: {expected_flag} requires its counterpart. "
+        "Provide both --local-detection-file and --local-recognition-file.\n"
+    )
 
 
 def test_resolve_ocr_models_local_pair_passes_through(monkeypatch):
-    """Both local --detection and --recognition: kwargs delegate gets called."""
     captured = {}
 
     def fake_kwargs(**kwargs):

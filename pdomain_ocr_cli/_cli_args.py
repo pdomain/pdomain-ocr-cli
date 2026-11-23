@@ -116,6 +116,7 @@ def parse_args() -> argparse.Namespace:
         usage="%(prog)s [options] IMAGE_OR_DIR [IMAGE_OR_DIR ...]",
         description="Convert scanned page images to text using OCR.",
         add_help=False,
+        allow_abbrev=False,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Maintenance commands:\n"
@@ -161,7 +162,8 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         default=False,
         help=(
-            "Save figure, decoration, and table crops as i_<stem>_<n>.jpg. Requires a layout model."
+            "Save figure, decoration, and table crops as i_<stem>_<n>.jpg. "
+            "Requires an enabled layout backend."
         ),
     )
 
@@ -197,7 +199,8 @@ def parse_args() -> argparse.Namespace:
         help=f"Hugging Face repo to download models from (default: {DEFAULT_HF_REPO}).",
     )
     _ = models.add_argument(
-        "--model-version",
+        "--hf-revision",
+        dest="model_version",
         metavar="REVISION",
         default=DEFAULT_MODEL_REVISION,
         help=(
@@ -206,34 +209,32 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     _ = models.add_argument(
-        "--det-filename",
+        "--hf-detection-file",
+        dest="det_filename",
         metavar="PATH",
         default=DEFAULT_DET_FILENAME,
         help=f"Detection model file in the Hugging Face repo (default: {DEFAULT_DET_FILENAME}).",
     )
     _ = models.add_argument(
-        "--reco-filename",
+        "--hf-recognition-file",
+        dest="reco_filename",
         metavar="PATH",
         default=DEFAULT_RECO_FILENAME,
         help=f"Recognition model file in the Hugging Face repo (default: {DEFAULT_RECO_FILENAME}).",
     )
     _ = models.add_argument(
-        "--detection",
+        "--local-detection-file",
+        dest="detection",
         metavar="PT_FILE",
         default=None,
-        help="Use a local detection model. Requires --recognition.",
+        help="Local detection .pt file. Supply both local model files.",
     )
     _ = models.add_argument(
-        "-d", dest="detection", metavar="PT_FILE", default=None, help=argparse.SUPPRESS
-    )
-    _ = models.add_argument(
-        "--recognition",
+        "--local-recognition-file",
+        dest="recognition",
         metavar="PT_FILE",
         default=None,
-        help="Use a local recognition model. Requires --detection.",
-    )
-    _ = models.add_argument(
-        "-g", dest="recognition", metavar="PT_FILE", default=None, help=argparse.SUPPRESS
+        help="Local recognition .pt file. Supply both local model files.",
     )
     _ = models.add_argument(
         "--batch-pages",
@@ -247,7 +248,8 @@ def parse_args() -> argparse.Namespace:
 
     layout = p.add_argument_group("Page layout and reading order")
     _ = layout.add_argument(
-        "--layout-model",
+        "--layout-backend",
+        dest="layout_model",
         default=DEFAULT_LAYOUT_MODEL,
         choices=["none", "contour", DEFAULT_LAYOUT_MODEL],
         help=(
@@ -314,7 +316,7 @@ def parse_args() -> argparse.Namespace:
         "--layout-debug",
         action="store_true",
         default=False,
-        help="Write layout debug reports. Requires a layout model and reorganization.",
+        help="Write layout debug reports. Requires an enabled layout backend and reorganization.",
     )
     _ = diagnostics.add_argument(
         "--layout-debug-dir",

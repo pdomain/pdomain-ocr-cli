@@ -142,7 +142,7 @@ def test_load_layout_detector_passes_configured_options(monkeypatch: pytest.Monk
         "argv",
         [
             "pdomain-ocr",
-            "--layout-model",
+            "--layout-backend",
             "pp-doclayout-plus-l",
             "--layout-confidence",
             "0.7",

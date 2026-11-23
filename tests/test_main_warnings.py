@@ -31,7 +31,7 @@ def test_main_noise_drop_warning_always_fires(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "-o",
         str(out),
@@ -73,7 +73,7 @@ def test_main_noise_drop_warning_silent_with_zero_count(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "-o",
         str(out),
@@ -90,13 +90,13 @@ def test_main_noise_drop_warning_silent_with_zero_count(
 def test_main_pinned_default_has_no_model_trust_warning(
     mock_heavy_deps, run_main, single_image, capsys
 ):
-    """The default ``--model-version`` is now pinned, so the mutable-tip
+    """The default ``--hf-revision`` is now pinned, so the mutable-tip
     warning must not fire when the flag is omitted.
     """
     mock_heavy_deps()
     img, out = single_image
 
-    run_main("--no-update-check", "--layout-model", "none", "-o", str(out), str(img))
+    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     err = capsys.readouterr().err
     assert "mutable latest OCR model revision" not in err
@@ -111,9 +111,9 @@ def test_main_explicit_latest_model_version_prints_trust_warning_once(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
-        "--model-version",
+        "--hf-revision",
         "latest",
         "-o",
         str(out),
@@ -130,41 +130,41 @@ def test_main_explicit_latest_model_version_prints_trust_warning_once(
 
 # Each tuple: (id, extra_flags, expected_substrings)
 # "DEBUG_DIR" sentinel is replaced with str(tmp_path / "debug") at runtime.
-# Cases that did NOT use --layout-model none in the original include it in
+# Cases that did NOT use --layout-backend none in the original include it in
 # their own flags list; cases that did omit it also omit it here.
 _WARN_CASES = [
     (
         "no_reorg+save_diag",  # B3.1
-        ["--layout-model", "none", "--no-reorg", "--save-json", "--save-reorganize-diagnostics"],
+        ["--layout-backend", "none", "--no-reorg", "--save-json", "--save-reorganize-diagnostics"],
         ["--no-reorg", "--save-reorganize-diagnostics"],
     ),
     (
         "no_reorg+validate_reorg",  # B3.2
-        ["--layout-model", "none", "--no-reorg", "--validate-reorg"],
+        ["--layout-backend", "none", "--no-reorg", "--validate-reorg"],
         ["--no-reorg", "--validate-reorg"],
     ),
     (
         "layout_none+layout_debug",  # B3.3
-        ["--layout-model", "none", "--layout-debug"],
-        ["--layout-model none", "--layout-debug"],
+        ["--layout-backend", "none", "--layout-debug"],
+        ["--layout-backend none", "--layout-debug"],
     ),
     (
-        "layout_debug_dir_without_layout_debug",  # B11 — original omitted --layout-model none
+        "layout_debug_dir_without_layout_debug",  # B11 — original omitted --layout-backend none
         ["--layout-debug-dir", "DEBUG_DIR"],
         ["--layout-debug-dir", "--layout-debug"],
     ),
     (
         "no_reorg+experimental_drop_layout_words",  # B15
-        ["--layout-model", "none", "--no-reorg", "--experimental-drop-layout-words"],
+        ["--layout-backend", "none", "--no-reorg", "--experimental-drop-layout-words"],
         ["--no-reorg", "--experimental-drop-layout-words"],
     ),
     (
         "save_reorg_diag_without_save_json",  # B16
-        ["--layout-model", "none", "--save-reorganize-diagnostics"],
+        ["--layout-backend", "none", "--save-reorganize-diagnostics"],
         ["--save-reorganize-diagnostics", "--save-json"],
     ),
     (
-        "no_illustration_placeholders+no_reorg",  # original omitted --layout-model none
+        "no_illustration_placeholders+no_reorg",  # original omitted --layout-backend none
         ["--no-reorg", "--no-illustration-placeholders"],
         ["--no-illustration-placeholders", "--no-reorg"],
     ),
@@ -230,7 +230,7 @@ def test_main_no_reorg_with_layout_debug_warns_and_suppresses_success_path(
 def test_main_layout_debug_announces_artifact_on_success_line(
     mock_heavy_deps, run_main, single_image, capsys
 ):
-    """With layout enabled (not ``--layout-model none``) and ``--layout-debug``,
+    """With layout enabled (not ``--layout-backend none``) and ``--layout-debug``,
     the success line must include a ``layout-debug: <path>`` segment.
 
     ``setup_layout_debug_env`` sets the env vars and returns a non-None path;
@@ -279,7 +279,7 @@ def test_main_recovers_output_left_by_an_interrupted_run(
     backup = out / f".page.txt.{'a' * 32}.bak"
     backup.write_text("old", encoding="utf-8")
 
-    run_main("--no-update-check", "--layout-model", "none", "-o", str(out), str(img))
+    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     err = capsys.readouterr().err
     assert "WARNING: restored" in err
@@ -303,7 +303,7 @@ def test_main_warns_when_old_backup_cannot_be_removed(
 
     monkeypatch.setattr(Path, "unlink", unlink)
 
-    run_main("--no-update-check", "--layout-model", "none", "-o", str(out), str(img))
+    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     err = capsys.readouterr().err
     assert "WARNING: could not remove old backup" in err

@@ -7,6 +7,7 @@ behavior for the ``pdomain-ocr`` CLI.
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
@@ -18,8 +19,11 @@ from pdomain_ocr_cli._ocr._hf_models import (
 )
 from pdomain_ocr_cli.ocr_to_txt import DEFAULT_MODEL_REVISION, parse_args
 
+if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
 
-def _argv(*args):
+
+def _argv(*args: str) -> AbstractContextManager[object]:
     return patch("sys.argv", ["pdomain-ocr", *args])
 
 
@@ -42,7 +46,22 @@ def test_help_groups_options_by_task(capsys: pytest.CaptureFixture[str]) -> None
     inputs, normalization, models, layout, diagnostics, general, maintenance = sections[2::2]
     assert all(option in inputs for option in ("IMAGE_OR_DIR", "--recursive", "--output-dir"))
     assert "--straight-quotes" in normalization
-    assert all(option in models for option in ("--model-version REVISION", "--batch-pages"))
+    assert all(
+        option in models
+        for option in (
+            "--hf-repo REPO_ID",
+            "--hf-revision REVISION",
+            "--hf-detection-file PATH",
+            "--hf-recognition-file PATH",
+            "--local-detection-file PT_FILE",
+            "--local-recognition-file PT_FILE",
+            "--batch-pages",
+        )
+    )
+    assert all(
+        option in layout
+        for option in ("--layout-backend", "--layout-checkpoint", "--layout-confidence")
+    )
     assert "--no-reorg" in layout
     assert "--experimental-drop-layout-words" in diagnostics
     assert "--version" in general
@@ -51,7 +70,21 @@ def test_help_groups_options_by_task(capsys: pytest.CaptureFixture[str]) -> None
     option_tokens = set(help_text.replace(",", " ").split())
     assert {"-h", "-o", "-r"} <= option_tokens
     assert option_tokens.isdisjoint(
-        {"-R", "-d", "-g", "-sq", "-ed", "--edl", "--save-pre-reorg-json"}
+        {
+            "-R",
+            "-d",
+            "-g",
+            "-sq",
+            "-ed",
+            "--edl",
+            "--save-pre-reorg-json",
+            "--model-version",
+            "--det-filename",
+            "--reco-filename",
+            "--detection",
+            "--recognition",
+            "--layout-model",
+        }
     )
 
 
@@ -118,15 +151,16 @@ def test_em_dash_aliases(flag):
 
 
 @pytest.mark.parametrize("choice", ["none", "contour", "pp-doclayout-plus-l"])
-def test_layout_model_choices_accepted(choice):
-    with _argv("--layout-model", choice, "page.png"):
+def test_layout_backend_choices_accepted(choice: str) -> None:
+    with _argv("--layout-backend", choice, "page.png"):
         args = parse_args()
     assert args.layout_model == choice
 
 
-def test_layout_model_invalid_choice_rejected():
-    with _argv("--layout-model", "fancy-model", "page.png"), pytest.raises(SystemExit):
+def test_layout_backend_invalid_choice_rejected(capsys: pytest.CaptureFixture[str]) -> None:
+    with _argv("--layout-backend", "fancy-model", "page.png"), pytest.raises(SystemExit):
         parse_args()
+    assert "argument --layout-backend: invalid choice" in capsys.readouterr().err
 
 
 def test_layout_confidence_parsed_as_float():
@@ -195,15 +229,7 @@ def test_experimental_drop_layout_words_flag():
 
 @pytest.mark.parametrize("flag", ["--experimental-drop-layout-words", "--edl"])
 def test_experimental_drop_layout_words_aliases(flag):
-    """Both the long form and the ``--edl`` alias parse identically.
-
-    Note: argparse treats ``--edl`` as a long-form option string. A
-    single-dash ``-edl`` would be interpreted by argparse as a combined
-    short-flag sequence and would silently misbehave once any of
-    ``-e``, ``-d``, or ``-l`` is also defined (``-d`` already exists
-    as the short for ``--detection``), so the alias is intentionally
-    spelled with two dashes.
-    """
+    """Double dashes keep the alias distinct from combined short flags."""
     with _argv(flag, "page.png"):
         args = parse_args()
     assert args.experimental_drop_layout_words is True
@@ -237,32 +263,57 @@ def test_layout_debug_with_explicit_dir():
     assert args.layout_debug_dir == "dbg/"
 
 
-def test_local_pt_model_paths():
-    with _argv("--detection", "det.pt", "--recognition", "rec.pt", "page.png"):
+def test_local_pt_model_paths() -> None:
+    with _argv(
+        "--local-detection-file", "det.pt", "--local-recognition-file", "rec.pt", "page.png"
+    ):
         args = parse_args()
     assert args.detection == "det.pt"
     assert args.recognition == "rec.pt"
 
 
-def test_short_local_pt_model_aliases():
-    with _argv("-d", "det.pt", "-g", "rec.pt", "page.png"):
-        args = parse_args()
-    assert args.detection == "det.pt"
-    assert args.recognition == "rec.pt"
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("--model-version", "v1"),
+        ("--det-filename", "alt/det.pt"),
+        ("--reco-filename", "alt/rec.pt"),
+        ("--detection", "det.pt"),
+        ("--recognition", "rec.pt"),
+        ("--layout-model", "none"),
+        ("-d", "det.pt"),
+        ("-g", "rec.pt"),
+        ("--hf-revisio", "v1"),
+        ("--hf-detection-fil", "alt/det.pt"),
+        ("--hf-recognition-fil", "alt/rec.pt"),
+        ("--local-detection-fil", "det.pt"),
+        ("--local-recognition-fil", "rec.pt"),
+        ("--layout-backen", "none"),
+        ("--layout-checkpoin", "org/layout"),
+    ],
+)
+def test_noncanonical_model_flags_are_rejected(
+    option: str, value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with _argv("page.png", option, value), pytest.raises(SystemExit) as exc:
+        parse_args()
+
+    assert exc.value.code == 2
+    assert f"unrecognized arguments: {option}" in capsys.readouterr().err
 
 
-def test_hf_repo_and_model_version():
-    with _argv("--hf-repo", "user/repo", "--model-version", "v1.2.3", "page.png"):
+def test_hf_repo_and_revision() -> None:
+    with _argv("--hf-repo", "user/repo", "--hf-revision", "v1.2.3", "page.png"):
         args = parse_args()
     assert args.hf_repo == "user/repo"
     assert args.model_version == "v1.2.3"
 
 
-def test_custom_det_and_reco_filenames():
+def test_custom_hf_model_files() -> None:
     with _argv(
-        "--det-filename",
+        "--hf-detection-file",
         "alt/det.pt",
-        "--reco-filename",
+        "--hf-recognition-file",
         "alt/rec.pt",
         "page.png",
     ):

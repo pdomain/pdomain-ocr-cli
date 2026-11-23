@@ -9,7 +9,7 @@ from pdomain_ocr_cli._ocr._hf_models import DEFAULT_HF_REPO
 # immutable tag or commit. ``None`` is the pre-parse-args sentinel (any
 # caller that builds args without going through the CLI's own argparse
 # default); ``"latest"`` is the documented mutable-tip value. The CLI's own
-# ``--model-version`` default is pinned (see ``ocr_to_txt.DEFAULT_MODEL_REVISION``)
+# ``--hf-revision`` default is pinned (see ``ocr_to_txt.DEFAULT_MODEL_REVISION``)
 # and is therefore never one of these.
 _MUTABLE_MODEL_REVISIONS = (None, "latest")
 # Tags cannot be told from branches offline, so a commit hash or a
@@ -35,7 +35,7 @@ def model_security_warnings(args: ModelSecurityArgs) -> tuple[str, ...]:
     ):
         warnings.append(
             "warning: using mutable latest OCR model revision; for reproducible and safer runs, "
-            + "pass --model-version pinned to a trusted tag or commit."
+            + "pass --hf-revision pinned to a trusted tag or commit."
         )
     elif (
         args.hf_repo == DEFAULT_HF_REPO
@@ -45,7 +45,7 @@ def model_security_warnings(args: ModelSecurityArgs) -> tuple[str, ...]:
     ):
         warnings.append(
             f"warning: OCR model revision {args.model_version!r} looks like a branch name, which "
-            + "can move; for reproducible and safer runs, pass --model-version pinned to a "
+            + "can move; for reproducible and safer runs, pass --hf-revision pinned to a "
             + "trusted tag or commit."
         )
     if args.hf_repo != DEFAULT_HF_REPO:

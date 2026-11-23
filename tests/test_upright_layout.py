@@ -175,7 +175,7 @@ def test_rotated_page_layout_and_crops_use_upright_image(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
         "-o",
@@ -217,7 +217,7 @@ def test_unrotated_unicode_page_preserves_layout_path_and_crop_pixels(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
         "-o",
@@ -261,7 +261,7 @@ def test_kept_angle_orients_layout_when_no_buffer_is_stashed(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "pp-doclayout-plus-l",
         "-o",
         str(out),
@@ -339,7 +339,7 @@ def test_angle_only_crop_takes_the_marked_corner_from_real_pixels(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
         "-o",

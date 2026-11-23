@@ -45,7 +45,7 @@ def test_validate_extract_illustrations_rejects_combo(capsys):
         validate_extract_illustrations(args)
     assert exc_info.value.code == 1
     err = capsys.readouterr().err
-    assert "--extract-illustrations requires a layout model" in err
+    assert "--extract-illustrations requires an enabled layout backend" in err
 
 
 # ---------------------------------------------------------------------------

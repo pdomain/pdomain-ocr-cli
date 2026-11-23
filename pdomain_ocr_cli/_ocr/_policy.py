@@ -47,7 +47,7 @@ def build_run_policy(args: RunPolicyArgs) -> RunPolicy:
         )
     if not layout_configured and args.layout_debug:
         warnings.append(
-            "warning: --layout-debug has no effect with --layout-model none (no layout model runs, so no debug artifact is written); ignoring."
+            "warning: --layout-debug has no effect with --layout-backend none (layout detection is disabled); ignoring."
         )
     if args.no_reorg and args.layout_debug:
         warnings.append(

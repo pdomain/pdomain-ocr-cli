@@ -78,15 +78,11 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
 
 
 def validate_extract_illustrations(args: _ExtractIllustrationsArgs) -> None:
-    """Exit if ``--extract-illustrations`` is paired with ``--layout-model none``.
-
-    Cropping illustration regions needs a real layout model — refuse the
-    combination rather than silently producing zero crops.
-    """
+    """Exit if illustration extraction has no layout backend."""
     layout_enabled = args.layout_model != "none"
     if args.extract_illustrations and not layout_enabled:
         print(  # noqa: T201  # CLI output
-            "ERROR: --extract-illustrations requires a layout model; drop --layout-model none.",
+            "ERROR: --extract-illustrations requires an enabled layout backend. Choose contour or pp-doclayout-plus-l.",
             file=sys.stderr,
         )
         sys.exit(1)

@@ -11,7 +11,7 @@ def test_main_no_reorg_skips_reorganize(mock_heavy_deps, run_main, single_image)
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--no-reorg",
         "-o",
@@ -37,7 +37,7 @@ def test_main_experimental_drop_layout_words_short_alias(mock_heavy_deps, run_ma
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--edl",
         "-o",
@@ -58,7 +58,7 @@ def test_main_default_keeps_layout_word_in_output(mock_heavy_deps, run_main, sin
     img, out = single_image
     mock_heavy_deps(page=FakePage(body="BODY", layout_word="FOOTNOTE"))
 
-    run_main("--no-update-check", "--layout-model", "none", "-o", str(out), str(img))
+    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     text = (out / "page.txt").read_text()
     assert "FOOTNOTE" in text
@@ -76,7 +76,7 @@ def test_main_edl_relabels_layout_word(mock_heavy_deps, run_main, single_image):
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--experimental-drop-layout-words",
         "-o",
@@ -97,7 +97,7 @@ def test_main_default_emits_illustration_placeholder(mock_heavy_deps, run_main, 
     img, out = single_image
     mock_heavy_deps(page=FakePage(body="BODY", illustration_caption="A cat"))
 
-    run_main("--no-update-check", "--layout-model", "none", "-o", str(out), str(img))
+    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     text = (out / "page.txt").read_text()
     assert "[Illustration]" in text
@@ -115,7 +115,7 @@ def test_main_no_illustration_placeholders_keeps_caption(mock_heavy_deps, run_ma
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--no-illustration-placeholders",
         "-o",

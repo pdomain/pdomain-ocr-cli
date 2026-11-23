@@ -36,7 +36,7 @@ TITLE_EXPECTED = FIXTURES_DIR / "title_page_001.expected.txt"
 TWO_COLUMN_IMAGE = FIXTURES_DIR / "two_column_page.png"
 
 # Pin to a specific tag on the default HF repo so OCR output is reproducible.
-# Shares its value with the CLI's own pinned ``--model-version`` default so
+# Shares its value with the CLI's own pinned ``--hf-revision`` default so
 # there is a single source of truth for the pinned revision.
 PINNED_MODEL_REVISION = ocr_to_txt.DEFAULT_MODEL_REVISION
 
@@ -109,9 +109,9 @@ def _invoke_main(
     argv = [
         "pdomain-ocr",
         "--no-update-check",
-        "--model-version",
+        "--hf-revision",
         PINNED_MODEL_REVISION,
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--output-dir",
         str(output_dir),
@@ -134,12 +134,12 @@ def _invoke_main_default_layout(
     output_dir: Path,
     *extra_args: str,
 ) -> int:
-    """Run ``ocr_to_txt.main()`` without forcing ``--layout-model none``."""
+    """Run ``ocr_to_txt.main()`` without forcing ``--layout-backend none``."""
     monkeypatch.setattr(_runtime, "load_predictor", lambda det, reco: shared_predictor)
     argv = [
         "pdomain-ocr",
         "--no-update-check",
-        "--model-version",
+        "--hf-revision",
         PINNED_MODEL_REVISION,
         "--output-dir",
         str(output_dir),

@@ -33,7 +33,7 @@ def test_batch_pages_chunking_calls_run_doctr_batch_with_correct_chunk_sizes(
     ns = mock_heavy_deps(texts=texts)
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--batch-pages",
         "2",
@@ -53,7 +53,7 @@ def test_batch_pages_predictor_passed_through(mock_heavy_deps, run_main, make_im
     ns = mock_heavy_deps()
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--batch-pages",
         "4",
@@ -72,7 +72,7 @@ def test_batch_pages_reorganize_called_per_page(mock_heavy_deps, run_main, make_
     ns = mock_heavy_deps(texts=["T0", "T1", "T2"])
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--batch-pages",
         "2",
@@ -95,7 +95,7 @@ def test_batch_pages_equivalence_different_sizes(mock_heavy_deps, run_main, make
     ns1 = mock_heavy_deps(texts=texts)
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--batch-pages",
         "1",
@@ -109,7 +109,7 @@ def test_batch_pages_equivalence_different_sizes(mock_heavy_deps, run_main, make
     ns4 = mock_heavy_deps(texts=texts)
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--batch-pages",
         "4",
@@ -135,7 +135,7 @@ def test_batch_pages_default_is_4(mock_heavy_deps, run_main, make_images, tmp_pa
     ns = mock_heavy_deps(texts=["A", "B", "C"])
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "-o",
         str(out),
@@ -187,7 +187,7 @@ def test_chunk_is_split_when_decoded_pixels_exceed_the_budget(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--batch-pages",
         "3",
@@ -216,7 +216,7 @@ def test_chunk_is_split_for_images_only_cv2_can_read(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--batch-pages",
         "2",
@@ -249,7 +249,7 @@ def test_file_that_grows_past_the_byte_limit_is_rejected_after_reading(
     ns = mock_heavy_deps()
 
     with pytest.raises(SystemExit) as excinfo:
-        run_main("--no-update-check", "--layout-model", "none", "-o", str(out), str(imgs[0]))
+        run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(imgs[0]))
 
     assert excinfo.value.code == 1
     assert f"{size} bytes exceeds" in capsys.readouterr().err

@@ -23,7 +23,7 @@ def test_main_writes_txt_with_layout_disabled(mock_heavy_deps, run_main, single_
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "-o",
         str(out),
@@ -40,7 +40,7 @@ def test_main_save_json_writes_sidecar(mock_heavy_deps, run_main, single_image):
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--save-json",
         "-o",
@@ -76,7 +76,7 @@ def test_main_save_reorganize_diagnostics_writes_all_six_outputs(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--save-json",
         "--save-reorganize-diagnostics",
@@ -110,7 +110,7 @@ def test_main_save_pre_reorg_json_alias_still_works(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--save-json",
         "--save-pre-reorg-json",
@@ -137,7 +137,7 @@ def test_main_save_diagnostics_skips_missing_snapshots(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--save-json",
         "--save-reorganize-diagnostics",
@@ -160,7 +160,7 @@ def test_main_straight_quotes_normalizes(mock_heavy_deps, monkeypatch, run_main,
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--straight-quotes",
         "--em-dash-to-double-hyphen",
@@ -188,7 +188,7 @@ def test_main_validate_reorg_invokes_validator(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--validate-reorg",
         "-o",
@@ -216,7 +216,7 @@ def test_main_validate_reorg_loader_called_once_across_images(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--validate-reorg",
         "-o",
@@ -245,7 +245,7 @@ def test_main_validate_reorg_warns_on_drops(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--validate-reorg",
         "-o",
@@ -264,7 +264,7 @@ def test_main_empty_page_text_warns(mock_heavy_deps, monkeypatch, run_main, sing
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "-o",
         str(out),
@@ -280,7 +280,7 @@ def test_main_empty_page_text_warns(mock_heavy_deps, monkeypatch, run_main, sing
 def test_main_writes_recomposed_body_and_caption(mock_heavy_deps, run_main, single_image):
     img, out = single_image
     mock_heavy_deps(page=FakePage(body="The quick brown fox", illustration_caption="Fig 1"))
-    run_main("--no-update-check", "--layout-model", "none", "-o", str(out), str(img))
+    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
     text = (out / "page.txt").read_text()
     assert text.startswith("The quick brown fox")
     assert "Fig 1" in text
@@ -315,7 +315,7 @@ def test_main_layout_enabled_with_local_checkpoint_skips_prefetch(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "pp-doclayout-plus-l",
         "-o",
         str(out),
@@ -343,7 +343,7 @@ def test_main_layout_enabled_loads_detector(mock_heavy_deps, monkeypatch, run_ma
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "pp-doclayout-plus-l",
         "-o",
         str(out),
@@ -374,7 +374,7 @@ def test_main_extract_illustrations_loads_cv2_deps(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
         "-o",
@@ -414,7 +414,7 @@ def test_main_extract_illustrations_writes_crops(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
         "-o",
@@ -453,7 +453,7 @@ def test_main_directory_input_recursive_mirrors_to_output(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "--recursive",
         "-o",
@@ -488,7 +488,7 @@ def test_main_update_check_thread_started_when_enabled(
     monkeypatch.setattr(ocr_to_txt, "_start_update_check_thread", fake_starter)
 
     run_main(
-        "--layout-model",
+        "--layout-backend",
         "none",
         "-o",
         str(out),
@@ -514,7 +514,7 @@ def test_main_update_check_thread_disabled_via_flag(
 
     run_main(
         "--no-update-check",
-        "--layout-model",
+        "--layout-backend",
         "none",
         "-o",
         str(out),

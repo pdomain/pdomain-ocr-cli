@@ -37,10 +37,10 @@ requires layout regions to discover crop boxes.
 
 | Flag | Purpose |
 |---|---|
-| `--layout-model {none,contour,pp-doclayout-plus-l}` | Detector backend. `none` skips layout entirely. Default `pp-doclayout-plus-l`. |
+| `--layout-backend {none,contour,pp-doclayout-plus-l}` | Detector backend. `none` skips layout entirely. Default `pp-doclayout-plus-l`. |
 | `--layout-checkpoint PATH_OR_REPO` | Use a fine-tuned PP-DocLayout checkpoint instead of the default weights. |
 | `--layout-confidence THRESHOLD` | Minimum region confidence (0..1). Default 0.5. |
-| `--extract-illustrations` | Crop figure/decoration/table regions into `i_<stem>_<n>.jpg`. Requires a layout model. |
+| `--extract-illustrations` | Crop figure, decoration, and table regions into `i_<stem>_<n>.jpg`. Requires an enabled layout backend. |
 | `--layout-debug` | Write per-step layout debug text alongside outputs. |
 | `--layout-debug-dir DIR` | Where to put the debug text files (default: alongside each image's output). |
 
@@ -50,7 +50,7 @@ requires layout regions to discover crop boxes.
 # Skip layout detection entirely (faster; reorganize falls back to
 # heuristics, which can fold captions into paragraphs and leave page
 # numbers in the body text).
-pdomain-ocr --layout-model none page.png
+pdomain-ocr --layout-backend none page.png
 
 # Crop figure / decoration / table regions to i_<stem>_<n>.jpg files
 # alongside the .txt output.

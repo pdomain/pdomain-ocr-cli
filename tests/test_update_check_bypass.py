@@ -63,6 +63,6 @@ def test_main_env_var_disables_update_check(mock_heavy_deps, monkeypatch, run_ma
 
     monkeypatch.setattr(ocr_to_txt, "_start_update_check_thread", record_disabled)
 
-    run_main("--layout-model", "none", "-o", str(out), str(img))
+    run_main("--layout-backend", "none", "-o", str(out), str(img))
 
     assert calls == [True]

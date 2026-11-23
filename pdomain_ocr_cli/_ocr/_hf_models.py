@@ -194,16 +194,12 @@ __all__ = [
 
 
 def resolve_ocr_models(args: _HfArgs) -> tuple[Path, Path]:
-    """Return ``(det_path, reco_path)`` from argparse-shaped CLI args.
-
-    Validates the partial-input case (one of ``--detection``/``--recognition``
-    set without the other) before delegating to
-    :func:`pdomain_book_tools.hf.resolve_ocr_models`.
-    """
+    """Resolve OCR models from a local pair or Hugging Face."""
     if bool(args.detection) != bool(args.recognition):
-        which = "--detection" if args.detection else "--recognition"
+        which = "--local-detection-file" if args.detection else "--local-recognition-file"
         print(  # noqa: T201  # CLI output
-            f"ERROR: {which} requires its counterpart. Provide both --detection and --recognition.",
+            f"ERROR: {which} requires its counterpart. "
+            + "Provide both --local-detection-file and --local-recognition-file.",
             file=sys.stderr,
         )
         sys.exit(1)

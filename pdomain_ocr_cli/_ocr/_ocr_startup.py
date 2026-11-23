@@ -75,7 +75,7 @@ def load_ocr_startup(args: CliArgs, policy: RunPolicy) -> OcrStartup:
     elif policy.layout_configured:
         print("Layout detection skipped (--no-reorg).")  # noqa: T201  # CLI output
     else:
-        print("Layout detection disabled (--layout-model none).")  # noqa: T201  # CLI output
+        print("Layout detection disabled (--layout-backend none).")  # noqa: T201  # CLI output
 
     illustration_deps = _runtime.load_illustration_deps() if args.extract_illustrations else None
     validate_word_preservation = (

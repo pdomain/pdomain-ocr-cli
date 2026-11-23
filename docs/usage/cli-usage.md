@@ -11,6 +11,7 @@ Kind: usage
 Use this guide to choose OCR options, prepare model files, and manage updates.
 See the [install guide](../../README.md#install) to get started.
 Run `pdomain-ocr --help` for the options available in your installed version.
+Use the full spelling of long options.
 
 ## Inputs and outputs
 
@@ -96,23 +97,24 @@ ASCII output normalization is deferred. See the [roadmap](../roadmap.md),
 
 The installer caches the default models. OCR fetches missing files when
 needed. The default OCR revision is the commit behind `v0.7` in
-`pdomain/pdomain-ocr-models` on Hugging Face. Use `--model-version` to select a
+`pdomain/pdomain-ocr-models` on Hugging Face. Use `--hf-revision` to select a
 different revision.
 
 ```sh
 # Select a Hugging Face revision from the default repo
-pdomain-ocr --model-version v1.2.0 page.png
+pdomain-ocr --hf-revision v1.2.0 page.png
 
 # Use a different HF Hub repo
 pdomain-ocr --hf-repo myorg/my-ocr-models page.png
 
 # Override the filenames within the repo
-pdomain-ocr --det-filename detection/custom.pt \
-       --reco-filename recognition/custom.pt page.png
+pdomain-ocr --hf-detection-file detection/custom.pt \
+       --hf-recognition-file recognition/custom.pt page.png
 
 # Use local .pt files instead of downloading.
 # Both flags must be provided together.
-pdomain-ocr --detection ./detection.pt --recognition ./recognition.pt page.png
+pdomain-ocr --local-detection-file ./detection.pt \
+       --local-recognition-file ./recognition.pt page.png
 
 # OCR pages in smaller chunks (must be >= 1; default 4)
 pdomain-ocr --batch-pages 2 page1.png page2.png page3.png
@@ -137,10 +139,10 @@ See [how layout-aware OCR works](../architecture/layout-aware-ocr.md).
 ```sh
 # Skip layout detection entirely (faster, lower-quality reorg on
 # pages with figures, captions, marginalia, etc.)
-pdomain-ocr --layout-model none page.png
+pdomain-ocr --layout-backend none page.png
 
 # Switch to the rule-based contour heuristic
-pdomain-ocr --layout-model contour page.png
+pdomain-ocr --layout-backend contour page.png
 
 # Use a fine-tuned PP-DocLayout checkpoint (path or HF repo)
 pdomain-ocr --layout-checkpoint ~/my-finetuned-layout/ page.png
@@ -157,8 +159,8 @@ pdomain-ocr --extract-illustrations page.png
 pdomain-ocr --no-illustration-placeholders page.png
 ```
 
-`--extract-illustrations` requires a layout model — combining it with
-`--layout-model none` is rejected.
+`--extract-illustrations` requires an enabled layout backend. You can use
+`contour` or `pp-doclayout-plus-l`.
 
 ## Reorganize controls
 
@@ -262,7 +264,7 @@ The CLI warns and continues when an option has no effect.
 | --- | --- |
 | `--save-reorganize-diagnostics` | With `--no-reorg` or without `--save-json`. |
 | `--validate-reorg`, `--experimental-drop-layout-words`, `--no-illustration-placeholders` | With `--no-reorg`. |
-| `--layout-debug` | With `--layout-model none` or `--no-reorg`. |
+| `--layout-debug` | With `--layout-backend none` or `--no-reorg`. |
 | `--layout-debug-dir` | When the layout debug report is disabled. |
 
 ## Automatic update checks
@@ -294,7 +296,7 @@ checks. Run `pdomain-ocr update --check` to check on demand.
 | `--recursive` | `-r`, `-R` | off | Recurse into subdirectories of input dirs. |
 | `--output-dir DIR` | `-o` | input's dir | Where `.txt` files, JSON files, and illustration crops are written. |
 | `--save-json` | | off | Write the OCR document as `<image>.json`. With `--no-reorg`, the document contains raw OCR. |
-| `--extract-illustrations` | | off | Crop figure, decoration, and table regions. Requires a layout model. |
+| `--extract-illustrations` | | off | Crop figure, decoration, and table regions. Requires an enabled layout backend. |
 
 ### Text normalization flags
 
@@ -308,19 +310,19 @@ checks. Run `pdomain-ocr update --check` to check on demand.
 | Flag | Aliases | Default | Purpose |
 | --- | --- | --- | --- |
 | `--hf-repo REPO_ID` | | `pdomain/pdomain-ocr-models` | HF Hub repo for OCR models. |
-| `--model-version REVISION` | | commit behind `v0.7` | Hugging Face revision. Works with the default repo. |
-| `--det-filename PATH` | | `detection/pdomain-all-detection-model-finetuned.pt` | Detection-model path within the HF repo. |
-| `--reco-filename PATH` | | `recognition/pdomain-all-recognition-model-finetuned.pt` | Recognition-model path within the HF repo. |
-| `--detection PT_FILE` | `-d` | — | Local detection `.pt`; requires `--recognition` too. |
-| `--recognition PT_FILE` | `-g` | — | Local recognition `.pt`; requires `--detection` too. |
+| `--hf-revision REVISION` | | commit behind `v0.7` | Hugging Face revision. Works with the default repo. |
+| `--hf-detection-file PATH` | | `detection/pdomain-all-detection-model-finetuned.pt` | Detection-model path within the HF repo. |
+| `--hf-recognition-file PATH` | | `recognition/pdomain-all-recognition-model-finetuned.pt` | Recognition-model path within the HF repo. |
+| `--local-detection-file PT_FILE` | | — | Local detection `.pt` file. Supply both local model files. |
+| `--local-recognition-file PT_FILE` | | — | Local recognition `.pt` file. Supply both local model files. |
 | `--batch-pages N` | | `4` | Pages per OCR batch. Must be `>= 1`. |
 
 ### Page layout and reading order
 
 | Flag | Aliases | Default | Purpose |
 | --- | --- | --- | --- |
-| `--layout-model {none,contour,pp-doclayout-plus-l}` | | `pp-doclayout-plus-l` | Layout backend. |
-| `--layout-checkpoint PATH_OR_REPO` | | — | Fine-tuned PP-DocLayout checkpoint. |
+| `--layout-backend {none,contour,pp-doclayout-plus-l}` | | `pp-doclayout-plus-l` | Layout backend. |
+| `--layout-checkpoint PATH_OR_REPO` | | — | Local path or Hugging Face repo for custom PP-DocLayout weights. |
 | `--layout-confidence THRESHOLD` | | `0.5` | Region-confidence threshold (0..1). |
 | `--no-reorg` | | off | Emit raw OCR and skip layout detection unless illustration extraction needs it. |
 | `--no-illustration-placeholders` | | off | Suppress empty figure / decoration / table placeholder blocks in the reorganized output. Caption text is preserved. No effect with `--no-reorg`. |
@@ -331,7 +333,7 @@ checks. Run `pdomain-ocr update --check` to check on demand.
 | --- | --- | --- | --- |
 | `--validate-reorg` | | off | Warn if reorganize drops any OCR words. |
 | `--save-reorganize-diagnostics` | `--save-pre-reorg-json` | off | Save the raw OCR and post-noise snapshots as JSON and text. Requires `--save-json` and reorganization. |
-| `--layout-debug` | | off | Write layout debug text. Requires reorganization and a layout model. |
+| `--layout-debug` | | off | Write layout debug text. Requires reorganization and an enabled layout backend. |
 | `--layout-debug-dir DIR` | | output dir | Choose where `--layout-debug` writes its reports. |
 | `--experimental-drop-layout-words` | `--edl` | off | Allow reorganization to remove OCR words inside figures. |
 
