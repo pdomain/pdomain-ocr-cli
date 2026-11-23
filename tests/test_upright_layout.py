@@ -14,8 +14,8 @@ import pytest
 from _fakes import FakeArray, FakePage
 from PIL import Image
 
-from pdomain_ocr_cli import _runtime
-from pdomain_ocr_cli._runtime import DefaultRuntimeSession
+from pdomain_ocr_cli._ocr import _runtime
+from pdomain_ocr_cli._ocr._runtime import DefaultRuntimeSession
 
 FIXTURES = Path(__file__).parent / "fixtures"
 ROTATED_PAGE = FIXTURES / "rotated_page.png"
@@ -70,7 +70,7 @@ def _figure_layout() -> SimpleNamespace:
 
 
 def test_upright_layout_source_keeps_path_when_unrotated(tmp_path: Path) -> None:
-    from pdomain_ocr_cli._pipeline import upright_layout_source
+    from pdomain_ocr_cli._ocr._pipeline import upright_layout_source
 
     image_path = tmp_path / "page.png"
     source = np.zeros((4, 6, 3), dtype=np.uint8)
@@ -84,7 +84,7 @@ def test_upright_layout_source_keeps_path_when_unrotated(tmp_path: Path) -> None
 
 
 def test_upright_layout_source_rotates_when_angle_is_kept() -> None:
-    from pdomain_ocr_cli._pipeline import upright_layout_source
+    from pdomain_ocr_cli._ocr._pipeline import upright_layout_source
 
     source = np.zeros((2, 3, 3), dtype=np.uint8)
     source[0, 0, 0] = 7
@@ -100,7 +100,7 @@ def test_upright_layout_source_rotates_when_angle_is_kept() -> None:
 
 
 def test_upright_layout_source_rejects_non_quarter_turn() -> None:
-    from pdomain_ocr_cli._pipeline import upright_layout_source
+    from pdomain_ocr_cli._ocr._pipeline import upright_layout_source
 
     source = np.zeros((2, 2, 3), dtype=np.uint8)
     with pytest.raises(ValueError, match="unsupported OCR rotation"):
@@ -120,7 +120,7 @@ def test_upright_layout_source_rejects_non_quarter_turn() -> None:
 
 
 def test_upright_layout_source_rejects_a_non_array_when_rotating() -> None:
-    from pdomain_ocr_cli._pipeline import upright_layout_source
+    from pdomain_ocr_cli._ocr._pipeline import upright_layout_source
 
     with pytest.raises(TypeError, match="decoded page array"):
         _ = upright_layout_source(
@@ -132,7 +132,7 @@ def test_upright_layout_source_rejects_a_non_array_when_rotating() -> None:
 
 
 def test_upright_layout_source_uses_stashed_upright_buffer() -> None:
-    from pdomain_ocr_cli._pipeline import upright_layout_source
+    from pdomain_ocr_cli._ocr._pipeline import upright_layout_source
 
     source = np.zeros((2, 3, 3), dtype=np.uint8)
     upright = np.ones((3, 2, 3), dtype=np.uint8)

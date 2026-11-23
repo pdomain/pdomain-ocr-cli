@@ -62,7 +62,7 @@ Expected: `✅`. Stop if idempotence is not covered.
 **Files:**
 
 - Modify: `pdomain_ocr_cli/ocr_to_txt.py`
-- Modify: `pdomain_ocr_cli/_pipeline.py`
+- Modify: `pdomain_ocr_cli/_ocr/_pipeline.py`
 - Modify: `tests/test_parse_args.py`
 - Modify: `tests/test_text_normalize.py`
 - Modify: `docs/usage/cli-usage.md`
@@ -109,6 +109,6 @@ Expected: pytest passes and the CI command prints `PASS: ci`.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add pdomain_ocr_cli/ocr_to_txt.py pdomain_ocr_cli/_pipeline.py tests/test_parse_args.py tests/test_text_normalize.py docs/usage/cli-usage.md
+git add pdomain_ocr_cli/ocr_to_txt.py pdomain_ocr_cli/_ocr/_pipeline.py tests/test_parse_args.py tests/test_text_normalize.py docs/usage/cli-usage.md
 git commit -m "feat: add shared output normalization mode"
 ```

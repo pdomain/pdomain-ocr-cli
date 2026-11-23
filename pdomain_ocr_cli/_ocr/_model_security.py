@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Protocol
 
-from pdomain_ocr_cli._hf_models import DEFAULT_HF_REPO
+from pdomain_ocr_cli._ocr._hf_models import DEFAULT_HF_REPO
 
 # Revision values that resolve to an unpinned, moving target rather than an
 # immutable tag or commit. ``None`` is the pre-parse-args sentinel (any

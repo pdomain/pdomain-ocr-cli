@@ -6,7 +6,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from pdomain_ocr_cli import _hf_models, ocr_to_txt
+from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli._ocr import _hf_models
 
 
 @pytest.mark.parametrize("layout_repo", ["pdomain/layout", None])

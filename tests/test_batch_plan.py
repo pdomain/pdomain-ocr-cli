@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from pdomain_ocr_cli._batch_plan import BatchPlanError, build_batch_plan, positive_int
+from pdomain_ocr_cli._ocr._batch_plan import BatchPlanError, build_batch_plan, positive_int
 
 
 def _is_image(path: Path) -> bool:

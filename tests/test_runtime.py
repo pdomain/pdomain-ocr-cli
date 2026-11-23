@@ -7,8 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from pdomain_ocr_cli import _cli_args, _hf_models, _runtime
-from pdomain_ocr_cli._runtime import (
+from pdomain_ocr_cli import _cli_args
+from pdomain_ocr_cli._ocr import _hf_models, _runtime
+from pdomain_ocr_cli._ocr._runtime import (
     BatchRuntimeError,
     DefaultRuntimeSession,
     run_batch_checked,

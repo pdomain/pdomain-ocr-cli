@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
-from pdomain_ocr_cli._artifacts import PageOutputTransaction, recover_stale_outputs
-from pdomain_ocr_cli._pipeline import (
+from pdomain_ocr_cli._ocr._artifacts import PageOutputTransaction, recover_stale_outputs
+from pdomain_ocr_cli._ocr._pipeline import (
     apply_text_normalizations,
     diagnostic_output_paths,
     format_drops_warning,
@@ -22,8 +22,8 @@ from pdomain_ocr_cli._pipeline import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from pdomain_ocr_cli._batch_plan import PageJob
-    from pdomain_ocr_cli._policy import RunPolicy
+    from pdomain_ocr_cli._ocr._batch_plan import PageJob
+    from pdomain_ocr_cli._ocr._policy import RunPolicy
 
     ValidateWordPreservation = Callable[[list[object], list[object]], list[str]]
 

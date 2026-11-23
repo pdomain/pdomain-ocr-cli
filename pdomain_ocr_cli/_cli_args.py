@@ -7,8 +7,12 @@ import math
 from dataclasses import dataclass
 from typing import cast
 
-from pdomain_ocr_cli._batch_plan import positive_int
-from pdomain_ocr_cli._hf_models import DEFAULT_DET_FILENAME, DEFAULT_HF_REPO, DEFAULT_RECO_FILENAME
+from pdomain_ocr_cli._ocr._batch_plan import positive_int
+from pdomain_ocr_cli._ocr._hf_models import (
+    DEFAULT_DET_FILENAME,
+    DEFAULT_HF_REPO,
+    DEFAULT_RECO_FILENAME,
+)
 from pdomain_ocr_cli._update_check import VERSION as _VERSION
 
 

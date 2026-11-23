@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from pdomain_ocr_cli._hf_models import (
+from pdomain_ocr_cli._ocr._hf_models import (
     DEFAULT_DET_FILENAME,
     DEFAULT_HF_REPO,
     DEFAULT_RECO_FILENAME,

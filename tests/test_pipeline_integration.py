@@ -27,7 +27,8 @@ from types import SimpleNamespace
 import pytest
 from pdomain_book_tools.ocr.page import Page
 
-from pdomain_ocr_cli import _runtime, ocr_to_txt
+from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli._ocr import _runtime
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 TITLE_IMAGE = FIXTURES_DIR / "title_page_001.png"

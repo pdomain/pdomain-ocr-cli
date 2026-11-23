@@ -148,16 +148,23 @@ curl -sSL https://raw.githubusercontent.com/pdomain/pdomain-ocr-cli/master/insta
 
 ```text
 pdomain_ocr_cli/
-├── ocr_to_txt.py         # CLI parser and high-level orchestration
-├── _policy.py            # effective flag policy and no-op warnings
-├── _batch_plan.py        # image expansion, output planning, collision checks
-├── _runtime.py           # predictor/session setup and batch runtime errors
-├── _artifacts.py         # atomic page artifact writes and transactions
-├── _model_security.py    # model trust-boundary warnings
+├── ocr_to_txt.py         # CLI entry point and high-level orchestration
+├── _cli_args.py          # argument parsing and model defaults
 ├── _startup_notices.py   # update-check preferences and GPU notices
-├── _hf_models.py         # model resolution and prefetch via pdomain-book-tools
-├── _image_limits.py      # size and pixel-count admission checks for input images
-├── _pipeline.py          # pure pipeline helpers, including quote and dash cleanup
+├── _terminal_uninstall.py # terminal uninstall command
+├── _ocr/
+│   ├── _policy.py          # effective flag policy and no-op warnings
+│   ├── _batch_plan.py      # image expansion, output planning, collision checks
+│   ├── _batch_run.py       # batch execution and per-image status
+│   ├── _ocr_startup.py    # OCR and layout model startup
+│   ├── _runtime.py        # backend adapters and batch runtime errors
+│   ├── _page_processing.py # page layout, reorganization, and output selection
+│   ├── _artifacts.py      # atomic page artifact writes and transactions
+│   ├── _model_security.py # model trust-boundary warnings
+│   ├── _hf_models.py      # model resolution and prefetch via pdomain-book-tools
+│   ├── _image_decode.py   # image decoding and batch pixel budget
+│   ├── _image_limits.py   # size and pixel-count admission checks
+│   └── _pipeline.py       # shared helpers, including quote and dash cleanup
 ├── _self_update.py       # explicit release checks and updater handoff
 ├── _update_check.py      # background GitHub-tag update notices
 ├── _update_stage.py      # verified wheel and relocatable environment

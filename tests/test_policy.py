@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pdomain_ocr_cli._policy import build_run_policy
+from pdomain_ocr_cli._ocr._policy import build_run_policy
 
 
 @dataclass

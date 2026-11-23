@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from pdomain_ocr_cli import _image_limits
-from pdomain_ocr_cli._image_limits import (
+from pdomain_ocr_cli._ocr import _image_limits
+from pdomain_ocr_cli._ocr._image_limits import (
     MAX_IMAGE_BYTES,
     MAX_IMAGE_PIXELS,
     ImageLimitError,

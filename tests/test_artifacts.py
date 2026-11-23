@@ -10,7 +10,7 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-from pdomain_ocr_cli._artifacts import (
+from pdomain_ocr_cli._ocr._artifacts import (
     PageOutputTransaction,
     atomic_write_json_document,
     atomic_write_text,
@@ -44,7 +44,7 @@ def test_atomic_write_uses_unique_temp_names(
         opened.append(str(path))
         return real_open(path, flags, mode)
 
-    monkeypatch.setattr("pdomain_ocr_cli._artifacts.os.open", tracking_open)
+    monkeypatch.setattr("pdomain_ocr_cli._ocr._artifacts.os.open", tracking_open)
     atomic_write_text(target, "hello")
 
     assert target.read_text(encoding="utf-8") == "hello"
@@ -140,7 +140,7 @@ def test_json_output_syncs_with_write_access(
         def to_json_file(self, file_path: str | Path) -> None:
             _ = Path(file_path).write_text('{"content": "new"}', encoding="utf-8")
 
-    monkeypatch.setattr("pdomain_ocr_cli._artifacts.os.fsync", windows_fsync)
+    monkeypatch.setattr("pdomain_ocr_cli._ocr._artifacts.os.fsync", windows_fsync)
     target = tmp_path / "page.json"
     _ = target.write_text('{"content": "old"}', encoding="utf-8")
     doc = Doc()
@@ -234,7 +234,7 @@ def test_page_output_transaction_add_bytes_cleans_up_failed_staging(
     def boom(_fd: int, _data: bytes) -> int:
         raise OSError("staging boom")
 
-    monkeypatch.setattr("pdomain_ocr_cli._artifacts.os.write", boom)
+    monkeypatch.setattr("pdomain_ocr_cli._ocr._artifacts.os.write", boom)
 
     with pytest.raises(OSError, match="staging boom"):
         transaction.add_bytes(target, b"data")
@@ -288,7 +288,7 @@ def test_page_output_transaction_rolls_back_when_fsync_parent_dir_fails_after_re
     def boom_fsync_parent_dir(_path: Path) -> None:
         raise OSError("fsync boom")
 
-    monkeypatch.setattr("pdomain_ocr_cli._artifacts._fsync_parent_dir", boom_fsync_parent_dir)
+    monkeypatch.setattr("pdomain_ocr_cli._ocr._artifacts._fsync_parent_dir", boom_fsync_parent_dir)
 
     with pytest.raises(OSError, match="fsync boom"):
         transaction.commit()

@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 from PIL import Image, UnidentifiedImageError
 
-from pdomain_ocr_cli import _hf_models, _image_limits, ocr_to_txt
+from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli._ocr import _hf_models, _image_limits
 
 
 def test_batch_pages_chunking_calls_run_doctr_batch_with_correct_chunk_sizes(

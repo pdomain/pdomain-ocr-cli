@@ -146,7 +146,7 @@ def pipeline_args(**overrides) -> SimpleNamespace:
 
 def hf_args(**overrides) -> SimpleNamespace:
     """Argparse-shaped namespace with `_hf_models` defaults."""
-    from pdomain_ocr_cli._hf_models import (
+    from pdomain_ocr_cli._ocr._hf_models import (
         DEFAULT_DET_FILENAME,
         DEFAULT_HF_REPO,
         DEFAULT_RECO_FILENAME,

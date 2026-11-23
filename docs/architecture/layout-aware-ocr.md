@@ -76,7 +76,7 @@ single-image path stores the angle on the page as `ocr_rotation_degrees`.
 The batch path does too. `run_doctr_batch` in `pdomain-ops` 0.12.2 copies the
 degree list from `pdomain-book-tools` 0.31.0 onto each page. This CLI reads
 `page.ocr_rotation_degrees` and does not call `from_images_ocr_via_doctr`
-again. `upright_layout_source()` in `pdomain_ocr_cli/_pipeline.py` then picks
+again. `upright_layout_source()` in `pdomain_ocr_cli/_ocr/_pipeline.py` then picks
 the layout source:
 
 - If OCR stored an upright page buffer, layout and crops use it.
@@ -169,9 +169,9 @@ consumes layout output:
 
 ## Evidence
 
-- Code: `pdomain_ocr_cli/_pipeline.py` (`upright_layout_source`),
+- Code: `pdomain_ocr_cli/_ocr/_pipeline.py` (`upright_layout_source`),
   `pdomain_ocr_cli/ocr_to_txt.py` (single-image rotation, layout and crop
-  calls), `pdomain_ocr_cli/_artifacts.py` (`PageOutputTransaction`).
+  calls), `pdomain_ocr_cli/_ocr/_artifacts.py` (`PageOutputTransaction`).
 - Tests: `tests/test_upright_layout.py`
   (`test_rotated_page_layout_and_crops_use_upright_image`,
   `test_unrotated_page_keeps_on_disk_layout_and_crops`,

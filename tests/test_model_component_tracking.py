@@ -13,7 +13,7 @@ import pytest
 from _fakes import hf_args
 from huggingface_hub import constants
 
-from pdomain_ocr_cli import _hf_models
+from pdomain_ocr_cli._ocr import _hf_models
 
 
 @pytest.mark.parametrize("stage", ["OCR", "layout"])

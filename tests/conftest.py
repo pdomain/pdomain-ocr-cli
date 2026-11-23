@@ -16,8 +16,9 @@ from unittest.mock import MagicMock
 import pytest
 from _fakes import FakePage
 
-from pdomain_ocr_cli import _hf_models, _runtime, ocr_to_txt
-from pdomain_ocr_cli._runtime import DefaultRuntimeSession
+from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli._ocr import _hf_models, _runtime
+from pdomain_ocr_cli._ocr._runtime import DefaultRuntimeSession
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 TITLE_IMAGE = FIXTURES_DIR / "title_page_001.png"

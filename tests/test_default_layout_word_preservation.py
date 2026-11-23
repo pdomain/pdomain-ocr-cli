@@ -17,8 +17,8 @@ from pdomain_book_tools.ocr.block import Block, BlockCategory, BlockChildType
 from pdomain_book_tools.ocr.page import Page
 from pdomain_book_tools.ocr.word import Word
 
-from pdomain_ocr_cli import _runtime
-from pdomain_ocr_cli._runtime import DefaultRuntimeSession
+from pdomain_ocr_cli._ocr import _runtime
+from pdomain_ocr_cli._ocr._runtime import DefaultRuntimeSession
 
 if TYPE_CHECKING:
     from collections.abc import Callable

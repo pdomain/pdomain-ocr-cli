@@ -57,7 +57,7 @@ from typing import TYPE_CHECKING, override
 
 import pytest
 
-from pdomain_ocr_cli._runtime import load_predictor
+from pdomain_ocr_cli._ocr._runtime import load_predictor
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

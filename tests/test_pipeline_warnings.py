@@ -1,8 +1,8 @@
-"""Warning formatting tests for pdomain_ocr_cli._pipeline helpers."""
+"""Warning formatting tests for pdomain_ocr_cli._ocr._pipeline helpers."""
 
 from __future__ import annotations
 
-from pdomain_ocr_cli._pipeline import (
+from pdomain_ocr_cli._ocr._pipeline import (
     format_drops_warning,
     format_noise_drop_warning,
 )

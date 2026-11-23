@@ -1,6 +1,6 @@
 """Quote and dash cleanup the CLI applies before it writes page text.
 
-These drive :func:`pdomain_ocr_cli._pipeline.apply_text_normalizations`, the
+These drive :func:`pdomain_ocr_cli._ocr._pipeline.apply_text_normalizations`, the
 function ``ocr_to_txt`` calls for ``--straight-quotes`` and
 ``--em-dash-to-double-hyphen``. String literals that contain curly quotes or
 em dashes use ``\\uXXXX`` escapes so ERA001 does not treat them as code.
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from pdomain_ocr_cli._pipeline import apply_text_normalizations
+from pdomain_ocr_cli._ocr._pipeline import apply_text_normalizations
 
 # U+2018 LEFT SINGLE QUOTATION MARK
 # U+2019 RIGHT SINGLE QUOTATION MARK

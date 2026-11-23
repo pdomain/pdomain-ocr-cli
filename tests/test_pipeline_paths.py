@@ -1,4 +1,4 @@
-"""Path, env scaffolding, region, and diagnostic helpers tests for pdomain_ocr_cli._pipeline helpers."""
+"""Path, env scaffolding, region, and diagnostic helpers tests for pdomain_ocr_cli._ocr._pipeline helpers."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from _fakes import pipeline_args
 
-from pdomain_ocr_cli import _pipeline
-from pdomain_ocr_cli._pipeline import (
+from pdomain_ocr_cli._ocr import _pipeline
+from pdomain_ocr_cli._ocr._pipeline import (
     clear_layout_debug_env,
     collect_images,
     compute_mirror_root,

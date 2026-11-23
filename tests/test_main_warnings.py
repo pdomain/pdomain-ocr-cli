@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from _fakes import FakePage
 
-from pdomain_ocr_cli import _runtime
+from pdomain_ocr_cli._ocr import _runtime
 
 # ---------------------------------------------------------------------------
 # Noise-drop warnings

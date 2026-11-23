@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pdomain_ocr_cli._cli_args import CliArgs
-    from pdomain_ocr_cli._page_processing import (
+    from pdomain_ocr_cli._ocr._page_processing import (
         ImageEncoder,
         LayoutDetector,
         OcrPage,
@@ -178,7 +178,7 @@ def load_predictor(det_path: Path, reco_path: Path) -> object:
 
 
 def load_layout_detector(args: CliArgs, device: str) -> LayoutDetector:
-    from pdomain_ocr_cli._hf_models import silence_transformers_load_chatter
+    from pdomain_ocr_cli._ocr._hf_models import silence_transformers_load_chatter
 
     _ = silence_transformers_load_chatter()
     module = cast(

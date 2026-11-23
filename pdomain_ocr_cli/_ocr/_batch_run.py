@@ -7,25 +7,25 @@ from collections import deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from pdomain_ocr_cli._artifacts import find_stale_outputs
-from pdomain_ocr_cli._page_processing import process_page
-from pdomain_ocr_cli._pipeline import clear_layout_debug_env, setup_layout_debug_env
-from pdomain_ocr_cli._runtime import BatchRuntimeError
+from pdomain_ocr_cli._ocr._artifacts import find_stale_outputs
+from pdomain_ocr_cli._ocr._page_processing import process_page
+from pdomain_ocr_cli._ocr._pipeline import clear_layout_debug_env, setup_layout_debug_env
+from pdomain_ocr_cli._ocr._runtime import BatchRuntimeError
 from pdomain_ocr_cli._startup_notices import env_truthy
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pdomain_ocr_cli._batch_plan import BatchPlan, PageJob
     from pdomain_ocr_cli._cli_args import CliArgs
-    from pdomain_ocr_cli._page_processing import (
+    from pdomain_ocr_cli._ocr._batch_plan import BatchPlan, PageJob
+    from pdomain_ocr_cli._ocr._page_processing import (
         ImageEncoder,
         LayoutDetector,
         OcrPage,
         ValidateWordPreservation,
     )
-    from pdomain_ocr_cli._policy import RunPolicy
-    from pdomain_ocr_cli._runtime import RuntimeSession
+    from pdomain_ocr_cli._ocr._policy import RunPolicy
+    from pdomain_ocr_cli._ocr._runtime import RuntimeSession
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,7 @@ def run_batch_plan(
     processed = 0
 
     # Load the imaging stack only when an OCR run reaches batch processing.
-    from pdomain_ocr_cli._image_decode import decode_image
+    from pdomain_ocr_cli._ocr._image_decode import decode_image
 
     jobs = batch_plan.jobs
     pending = deque(jobs)

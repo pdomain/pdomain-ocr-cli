@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from pdomain_ocr_cli._hf_models import DEFAULT_HF_REPO
-from pdomain_ocr_cli._model_security import model_security_warnings
+from pdomain_ocr_cli._ocr._hf_models import DEFAULT_HF_REPO
+from pdomain_ocr_cli._ocr._model_security import model_security_warnings
 
 
 def _args(**overrides: object) -> SimpleNamespace:

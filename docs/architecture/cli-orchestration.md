@@ -21,7 +21,8 @@ Supersedes:
 
 `pdomain_ocr_cli.ocr_to_txt.main()` is the console entry point that the updater
 verifies. The launcher dispatches commands, prepares the OCR run, and reports
-its final status.
+its final status. The private `_ocr` package contains the model, batch, page,
+and artifact modules described below.
 
 1. `_cli_args` defines the command-line options, validates their values, and
    converts parsed arguments to typed settings. OCR and `download-models`
@@ -168,7 +169,7 @@ and release that command. `pdomain-book-tools` owns OCR, layout,
 reorganization, the rotation angle, and checkpoint loading.
 `pdomain-book-contracts` owns the shared curly-quote and em-dash helpers in
 `pdomain_book_contracts.text.text_normalize`. `apply_text_normalizations` in
-`pdomain_ocr_cli/_pipeline.py` calls those helpers before the page text is
+`pdomain_ocr_cli/_ocr/_pipeline.py` calls those helpers before the page text is
 written. This repository does not keep a second implementation. The two
 flags stay off unless the user passes them. Cleanup changes the text output
 only; it does not mutate the page used for JSON. No long-s or ligature map
@@ -231,8 +232,8 @@ That branch's `make ci-slow` passed on 2026-11-10 with 537 tests. This docs
 pass did not re-run it. On 2026-11-13 the pin and the batch-rotation boundary
 were updated for `pdomain-book-tools` 0.31.0 and `pdomain-ops` 0.12.2.
 
-- Sources: `pdomain_ocr_cli/ocr_to_txt.py`, `_policy.py`, `_batch_plan.py`,
-  `_runtime.py`, `_artifacts.py`, `_image_limits.py`, `_model_security.py`,
+- Sources: `pdomain_ocr_cli/ocr_to_txt.py`, the policy, planning, runtime,
+  artifact, image-limit, and model-security modules under `pdomain_ocr_cli/_ocr/`,
   `_update_check.py`, `_startup_notices.py`, `install.sh`, `install.ps1`,
   `pyproject.toml`, `scripts/do-release.sh`, and `scripts/release-common.sh`.
 - Tests: `tests/test_policy.py`, `tests/test_batch_plan.py`,

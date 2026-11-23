@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
-from pdomain_ocr_cli._image_limits import (
+from pdomain_ocr_cli._ocr._image_limits import (
     MAX_IMAGE_PIXELS,
     ImageLimitError,
     exceeds_chunk_budget,

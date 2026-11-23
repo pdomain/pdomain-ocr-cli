@@ -13,10 +13,11 @@ from _fakes import FakePage
 from PIL import Image as _PILImage
 from PIL import UnidentifiedImageError as _PILUnidentifiedImageError
 
-from pdomain_ocr_cli import _hf_models, _runtime, ocr_to_txt
-from pdomain_ocr_cli._artifacts import PageOutputTransaction
-from pdomain_ocr_cli._image_limits import MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS
-from pdomain_ocr_cli._page_processing import SinglePageDocument
+from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli._ocr import _hf_models, _runtime
+from pdomain_ocr_cli._ocr._artifacts import PageOutputTransaction
+from pdomain_ocr_cli._ocr._image_limits import MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS
+from pdomain_ocr_cli._ocr._page_processing import SinglePageDocument
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -301,7 +302,7 @@ def test_main_extract_illustrations_crop_atomic_write_failure_skips_and_cleans_t
     def boom_write(fd, data):
         raise OSError("disk full")
 
-    monkeypatch.setattr("pdomain_ocr_cli._artifacts.os.write", boom_write)
+    monkeypatch.setattr("pdomain_ocr_cli._ocr._artifacts.os.write", boom_write)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(

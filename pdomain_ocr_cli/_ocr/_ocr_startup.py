@@ -5,19 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from pdomain_ocr_cli import _hf_models, _runtime
-from pdomain_ocr_cli._runtime import RuntimeSetupError
+from pdomain_ocr_cli._ocr import _hf_models, _runtime
+from pdomain_ocr_cli._ocr._runtime import RuntimeSetupError
 
 if TYPE_CHECKING:
     from pdomain_ocr_cli._cli_args import CliArgs
-    from pdomain_ocr_cli._page_processing import (
+    from pdomain_ocr_cli._ocr._page_processing import (
         ImageEncoder,
         LayoutDetector,
         OcrPage,
         ValidateWordPreservation,
     )
-    from pdomain_ocr_cli._policy import RunPolicy
-    from pdomain_ocr_cli._runtime import RuntimeSession
+    from pdomain_ocr_cli._ocr._policy import RunPolicy
+    from pdomain_ocr_cli._ocr._runtime import RuntimeSession
 
 
 @dataclass(frozen=True)

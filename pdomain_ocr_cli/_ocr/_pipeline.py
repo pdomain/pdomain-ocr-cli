@@ -23,7 +23,7 @@ from pdomain_book_contracts.text.text_normalize import (
     apply_text_normalizations as _apply_shared_text_normalizations,
 )
 
-from pdomain_ocr_cli import _artifacts, _batch_plan
+from pdomain_ocr_cli._ocr import _artifacts, _batch_plan
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator

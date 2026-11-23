@@ -1,71 +1,4 @@
-"""CLI: OCR images to .txt using fine-tuned DocTR detection + recognition models.
-
-Usage
------
-Install and run (models download automatically):
-    uv tool install git+https://github.com/pdomain/pdomain-ocr-cli
-    pdomain-ocr page.png
-
-Run directly without installing:
-    uvx --from git+https://github.com/pdomain/pdomain-ocr-cli pdomain-ocr page.png
-
-Multiple images:
-    pdomain-ocr page1.png page2.png page3.png
-
-Process a whole directory:
-    pdomain-ocr images/
-
-Process a directory tree recursively:
-    pdomain-ocr --recursive images/ -o output/
-
-Write output to a specific directory (mirrors input structure for directories):
-    pdomain-ocr -o output/ page.png
-
-Also save the reorganized OCR document as JSON alongside the .txt:
-    pdomain-ocr --save-json page.png
-
-Options
--------
---model-version REVISION     Use a specific Hugging Face branch, tag, or commit.
---hf-repo REPO_ID            Use a different Hugging Face repo.
---detection / --recognition  Use local .pt files instead of downloading.
---recursive / -r / -R        Recurse into subdirectories.
---straight-quotes            Convert curly quotes to straight ASCII quotes.
---em-dash-to-double-hyphen   Convert em dash to double hyphen (--).
---no-update-check            Skip the background GitHub-tag upgrade-notice request.
-                             Also: PD_OCR_NO_UPDATE_CHECK=1 env var.
---no-reorg                   Skip Page.reorganize_page() (raw OCR output).
---save-reorganize-diagnostics
-                             With --save-json: also write the pure-OCR and
-                             post-noise-removal snapshots as JSON + TXT
-                             siblings (six files total per page when
-                             combined with --save-json). Old alias:
-                             --save-pre-reorg-json.
---validate-reorg             Warn if reorganize_page drops any OCR words.
---experimental-drop-layout-words / --edl
-                             [experimental] Enable drop of figure-
-                             internal OCR words during reorganize:
-                             lines fully inside detected figure regions
-                             with no body-text overlap (Step Layout-2b),
-                             and figure-internal heuristic noise
-                             (Step B2). Default OFF: all OCR words are
-                             preserved. Footnote/header/footer/abandoned
-                             regions are NEVER dropped, regardless of
-                             this flag.
---layout-model {none,contour,pp-doclayout-plus-l}
-                             Layout detector backend (default pp-doclayout-plus-l).
---layout-checkpoint PATH     Fine-tuned PP-DocLayout checkpoint (path or HF repo).
---layout-confidence THRESH   Region confidence threshold (default 0.5).
---extract-illustrations      Crop figure/decoration/table regions to i_<stem>_<n>.jpg.
---no-illustration-placeholders
-                             Suppress empty figure/decoration/table placeholder
-                             blocks in the reorganized output (caption text is
-                             still preserved). No effect with --no-reorg.
---layout-debug[-dir]         Write layout debug text alongside outputs.
-
-Downloaded models are cached in ~/.cache/huggingface/hub and reused on
-subsequent runs.
-"""
+"""OCR command-line entry point. See `pdomain-ocr --help` for options."""
 
 from __future__ import annotations
 
@@ -83,27 +16,28 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 # cv2 reads OPENCV_IO_MAX_IMAGE_PIXELS at import time. Set it before any
 # import that can pull cv2 in, and keep a caller's own override.
-from pdomain_ocr_cli._image_limits import MAX_IMAGE_PIXELS
+from pdomain_ocr_cli._ocr._image_limits import MAX_IMAGE_PIXELS
 
 os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"] = os.environ.get(
     "OPENCV_IO_MAX_IMAGE_PIXELS", str(MAX_IMAGE_PIXELS)
 )
 
-from pdomain_ocr_cli import _cli_args, _hf_models, _startup_notices
-from pdomain_ocr_cli._batch_plan import (
+from pdomain_ocr_cli import _cli_args, _startup_notices
+from pdomain_ocr_cli._ocr import _hf_models
+from pdomain_ocr_cli._ocr._batch_plan import (
     BatchPlanError,
     build_batch_plan,
 )
-from pdomain_ocr_cli._batch_plan import (
+from pdomain_ocr_cli._ocr._batch_plan import (
     collect_images as _collect_images,
 )
-from pdomain_ocr_cli._batch_run import run_batch_plan
-from pdomain_ocr_cli._hf_models import prefetch_default_models
-from pdomain_ocr_cli._model_security import model_security_warnings
-from pdomain_ocr_cli._ocr_startup import load_ocr_startup
-from pdomain_ocr_cli._pipeline import validate_extract_illustrations
-from pdomain_ocr_cli._policy import build_run_policy
-from pdomain_ocr_cli._runtime import RuntimeSetupError
+from pdomain_ocr_cli._ocr._batch_run import run_batch_plan
+from pdomain_ocr_cli._ocr._hf_models import prefetch_default_models
+from pdomain_ocr_cli._ocr._model_security import model_security_warnings
+from pdomain_ocr_cli._ocr._ocr_startup import load_ocr_startup
+from pdomain_ocr_cli._ocr._pipeline import validate_extract_illustrations
+from pdomain_ocr_cli._ocr._policy import build_run_policy
+from pdomain_ocr_cli._ocr._runtime import RuntimeSetupError
 from pdomain_ocr_cli._update_check import VERSION as _VERSION
 from pdomain_ocr_cli._update_check import check_for_update as _check_for_update
 

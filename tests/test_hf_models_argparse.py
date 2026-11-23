@@ -1,4 +1,4 @@
-"""Argparse-adapter coverage for :mod:`pdomain_ocr_cli._hf_models`.
+"""Argparse-adapter coverage for :mod:`pdomain_ocr_cli._ocr._hf_models`.
 
 These exercise the partial-input validation in ``resolve_ocr_models``
 and the source-descriptor formatting that backs the
@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 from _fakes import hf_args
 
-from pdomain_ocr_cli import _hf_models
-from pdomain_ocr_cli._hf_models import (
+from pdomain_ocr_cli._ocr import _hf_models
+from pdomain_ocr_cli._ocr._hf_models import (
     DEFAULT_DET_FILENAME,
     DEFAULT_HF_REPO,
     det_source_descriptor,

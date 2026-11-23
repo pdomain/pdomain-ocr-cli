@@ -9,7 +9,8 @@ from unittest.mock import MagicMock
 
 from _fakes import FakePage
 
-from pdomain_ocr_cli import _hf_models, _runtime, ocr_to_txt
+from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli._ocr import _hf_models, _runtime
 
 # ---------------------------------------------------------------------------
 # Happy paths — output files
