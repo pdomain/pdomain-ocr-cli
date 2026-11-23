@@ -144,7 +144,7 @@ def pipeline_args(**overrides) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
-def hf_args(**overrides) -> SimpleNamespace:
+def hf_args(**overrides: object) -> SimpleNamespace:
     """Argparse-shaped namespace with `_hf_models` defaults."""
     from pdomain_ocr_cli._ocr._hf_models import (
         DEFAULT_DET_FILENAME,
@@ -152,7 +152,7 @@ def hf_args(**overrides) -> SimpleNamespace:
         DEFAULT_RECO_FILENAME,
     )
 
-    base = {
+    base: dict[str, object] = {
         "hf_repo": DEFAULT_HF_REPO,
         "model_version": None,
         "det_filename": DEFAULT_DET_FILENAME,
@@ -160,7 +160,8 @@ def hf_args(**overrides) -> SimpleNamespace:
         "detection": None,
         "recognition": None,
         "layout_model": "pp-doclayout-plus-l",
-        "layout_checkpoint": None,
+        "local_layout_dir": None,
+        "hf_layout_repo": None,
     }
     base.update(overrides)
     return SimpleNamespace(**base)

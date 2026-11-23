@@ -9,6 +9,8 @@ import pytest
 
 from pdomain_ocr_cli import _cli_args
 from pdomain_ocr_cli._ocr import _hf_models, _runtime
+from pdomain_ocr_cli._ocr._ocr_startup import load_ocr_startup
+from pdomain_ocr_cli._ocr._policy import build_run_policy
 from pdomain_ocr_cli._ocr._runtime import (
     BatchRuntimeError,
     DefaultRuntimeSession,
@@ -136,34 +138,107 @@ def test_doctr_batch_propagates_unrelated_attribute_error(monkeypatch: pytest.Mo
     assert exc_info.value is error
 
 
-def test_load_layout_detector_passes_configured_options(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("source", ["default", "local", "hub", "skipped"])
+def test_startup_loads_layout_from_selected_source(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    checkpoints = tmp_path / "checkpoints"
+    checkpoints.mkdir()
+    source_flags = {
+        "default": [],
+        "local": ["--local-layout-dir", "checkpoints"],
+        "hub": ["--hf-layout-repo", "owner/model"],
+        "skipped": ["--hf-layout-repo", "owner/model", "--no-reorg"],
+    }
     monkeypatch.setattr(
         sys,
         "argv",
-        [
-            "pdomain-ocr",
-            "--layout-backend",
-            "pp-doclayout-plus-l",
-            "--layout-confidence",
-            "0.7",
-            "--layout-checkpoint",
-            "owner/model",
-            "page.png",
-        ],
+        ["pdomain-ocr", "--layout-confidence", "0.7", *source_flags[source], "page.png"],
     )
     args = _cli_args.coerce_cli_args(_cli_args.parse_args())
     detector = object()
     get_detector = Mock(return_value=detector)
     quiet = Mock()
+    events = Mock()
+    events.attach_mock(get_detector, "detector")
+    prefetch = Mock()
+    events.attach_mock(prefetch, "prefetch")
+    monkeypatch.setattr(_hf_models, "prefetch_layout_files", prefetch)
+    monkeypatch.setattr(
+        _hf_models, "resolve_ocr_models", Mock(return_value=(tmp_path / "det", tmp_path / "reco"))
+    )
+    monkeypatch.setattr(_runtime, "detect_torch_device", Mock(return_value="mps"))
+    monkeypatch.setattr(_runtime, "create_runtime_session", Mock())
     modules = {"pdomain_book_tools.layout": SimpleNamespace(get_detector=get_detector)}
     monkeypatch.setattr(_hf_models, "silence_transformers_load_chatter", quiet)
-    monkeypatch.setattr(_runtime.importlib, "import_module", modules.__getitem__)
+    monkeypatch.setattr(_runtime, "importlib", SimpleNamespace(import_module=modules.__getitem__))
 
-    assert _runtime.load_layout_detector(args, "mps") is detector
+    startup = load_ocr_startup(args, build_run_policy(args))
+
+    if source == "skipped":
+        assert startup.layout_detector is None
+        assert events.mock_calls == []
+        quiet.assert_not_called()
+        return
+
+    assert startup.layout_detector is detector
     quiet.assert_called_once_with()
-    get_detector.assert_called_once_with(
-        "pp-doclayout-plus-l", device="mps", confidence=0.7, checkpoint_path="owner/model"
+    detector_options: dict[str, str | float | bool | None] = {
+        "confidence": 0.7,
+        "device": "mps",
+        "checkpoint_path": None,
+    }
+    if source == "local":
+        detector_options.update(checkpoint_path=checkpoints.as_posix(), local_files_only=True)
+        prefetch.assert_not_called()
+    elif source == "hub":
+        detector_options.update(checkpoint_path="owner/model", trust_remote_checkpoint=True)
+        prefetch.assert_called_once_with("owner/model", None)
+    else:
+        prefetch.assert_called_once_with(
+            "CT2534/PP-DocLayout_plus-L", "32d3ea36944213ce46f157e9255852620e30eeca"
+        )
+    get_detector.assert_called_once_with("pp-doclayout-plus-l", **detector_options)
+    if source != "local":
+        assert events.mock_calls[0][0] == "prefetch"
+
+
+def test_load_layout_detector_rejects_new_shadowing_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["pdomain-ocr", "--hf-layout-repo", "owner/model", "page.png"])
+    args = _cli_args.coerce_cli_args(_cli_args.parse_args())
+    (tmp_path / "owner" / "model").mkdir(parents=True)
+    get_detector = Mock()
+    monkeypatch.setattr(_hf_models, "silence_transformers_load_chatter", Mock())
+    import_module = Mock(return_value=SimpleNamespace(get_detector=get_detector))
+    monkeypatch.setattr(_runtime, "importlib", SimpleNamespace(import_module=import_module))
+
+    with pytest.raises(ValueError, match="--local-layout-dir"):
+        _runtime.load_layout_detector(args, "cpu")
+    get_detector.assert_not_called()
+
+
+def test_load_layout_detector_rejects_disappeared_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkpoints = tmp_path / "checkpoints"
+    checkpoints.mkdir()
+    monkeypatch.setattr(
+        sys, "argv", ["pdomain-ocr", "--local-layout-dir", str(checkpoints), "page.png"]
     )
+    args = _cli_args.coerce_cli_args(_cli_args.parse_args())
+    checkpoints.rmdir()
+    get_detector = Mock()
+    monkeypatch.setattr(_hf_models, "silence_transformers_load_chatter", Mock())
+    import_module = Mock(return_value=SimpleNamespace(get_detector=get_detector))
+    monkeypatch.setattr(_runtime, "importlib", SimpleNamespace(import_module=import_module))
+
+    with pytest.raises(FileNotFoundError, match="local layout directory"):
+        _runtime.load_layout_detector(args, "cpu")
+    get_detector.assert_not_called()
 
 
 def test_load_illustration_deps_selects_only_crop_regions(monkeypatch: pytest.MonkeyPatch) -> None:

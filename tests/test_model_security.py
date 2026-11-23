@@ -1,20 +1,25 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
 from pdomain_ocr_cli._ocr._hf_models import DEFAULT_HF_REPO
 from pdomain_ocr_cli._ocr._model_security import model_security_warnings
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 
 def _args(**overrides: object) -> SimpleNamespace:
-    values = {
+    values: dict[str, object] = {
         "hf_repo": DEFAULT_HF_REPO,
         "model_version": None,
         "detection": None,
         "recognition": None,
-        "layout_checkpoint": None,
+        "local_layout_dir": None,
+        "hf_layout_repo": None,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -65,6 +70,11 @@ def test_warns_for_local_pt_paths() -> None:
     assert not any("mutable latest OCR model revision" in warning for warning in warnings)
 
 
-def test_warns_for_layout_checkpoint() -> None:
-    warnings = model_security_warnings(_args(layout_checkpoint="layout.pt"))
-    assert any("layout checkpoint" in warning for warning in warnings)
+def test_warns_for_local_layout_checkpoint(tmp_path: Path) -> None:
+    warnings = model_security_warnings(_args(local_layout_dir=tmp_path))
+    assert any("local layout checkpoint" in warning and "trust" in warning for warning in warnings)
+
+
+def test_warns_for_hf_layout_checkpoint() -> None:
+    warnings = model_security_warnings(_args(hf_layout_repo="owner/model"))
+    assert any("Hugging Face layout" in warning and "trust" in warning for warning in warnings)

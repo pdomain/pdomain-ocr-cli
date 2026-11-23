@@ -136,6 +136,12 @@ reading order. `--no-reorg` skips layout unless you request
 `--extract-illustrations` for crops.
 See [how layout-aware OCR works](../architecture/layout-aware-ocr.md).
 
+To use custom PP-DocLayout weights, choose either a local directory or a
+Hugging Face repository. Both options require the default
+`pp-doclayout-plus-l` backend. Local weights load offline. Selecting
+`--hf-layout-repo` fetches the latest weights and opts in to trusting the
+remote checkpoint.
+
 ```sh
 # Skip layout detection entirely (faster, lower-quality reorg on
 # pages with figures, captions, marginalia, etc.)
@@ -144,8 +150,11 @@ pdomain-ocr --layout-backend none page.png
 # Switch to the rule-based contour heuristic
 pdomain-ocr --layout-backend contour page.png
 
-# Use a fine-tuned PP-DocLayout checkpoint (path or HF repo)
-pdomain-ocr --layout-checkpoint ~/my-finetuned-layout/ page.png
+# Load local PP-DocLayout weights
+pdomain-ocr --local-layout-dir ~/my-finetuned-layout/ page.png
+
+# Load PP-DocLayout weights from a Hugging Face repository you trust
+pdomain-ocr --hf-layout-repo owner/model page.png
 
 # Tighten / loosen the confidence threshold (0..1, default 0.5).
 # Values outside [0, 1] (and `nan` / `inf`) are rejected at parse time.
@@ -322,7 +331,8 @@ checks. Run `pdomain-ocr update --check` to check on demand.
 | Flag | Aliases | Default | Purpose |
 | --- | --- | --- | --- |
 | `--layout-backend {none,contour,pp-doclayout-plus-l}` | | `pp-doclayout-plus-l` | Layout backend. |
-| `--layout-checkpoint PATH_OR_REPO` | | — | Local path or Hugging Face repo for custom PP-DocLayout weights. |
+| `--local-layout-dir DIR` | | — | Load custom PP-DocLayout weights offline from an existing directory. |
+| `--hf-layout-repo REPO_ID` | | — | Load the latest PP-DocLayout weights from a Hugging Face repo and opt in to trusting its checkpoint. |
 | `--layout-confidence THRESHOLD` | | `0.5` | Region-confidence threshold (0..1). |
 | `--no-reorg` | | off | Emit raw OCR and skip layout detection unless illustration extraction needs it. |
 | `--no-illustration-placeholders` | | off | Suppress empty figure / decoration / table placeholder blocks in the reorganized output. Caption text is preserved. No effect with `--no-reorg`. |

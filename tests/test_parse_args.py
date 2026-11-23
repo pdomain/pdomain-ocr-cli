@@ -7,6 +7,7 @@ behavior for the ``pdomain-ocr`` CLI.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -60,8 +61,14 @@ def test_help_groups_options_by_task(capsys: pytest.CaptureFixture[str]) -> None
     )
     assert all(
         option in layout
-        for option in ("--layout-backend", "--layout-checkpoint", "--layout-confidence")
+        for option in (
+            "--layout-backend",
+            "--local-layout-dir DIR",
+            "--hf-layout-repo REPO_ID",
+            "--layout-confidence",
+        )
     )
+    assert "opts in" in layout
     assert "--no-reorg" in layout
     assert "--experimental-drop-layout-words" in diagnostics
     assert "--version" in general
@@ -84,6 +91,7 @@ def test_help_groups_options_by_task(capsys: pytest.CaptureFixture[str]) -> None
             "--detection",
             "--recognition",
             "--layout-model",
+            "--layout-checkpoint",
         }
     )
 
@@ -107,7 +115,8 @@ def test_defaults_with_single_input():
     assert args.layout_debug is False
     assert args.layout_debug_dir is None
     assert args.layout_model == "pp-doclayout-plus-l"
-    assert args.layout_checkpoint is None
+    assert args.local_layout_dir is None
+    assert args.hf_layout_repo is None
     assert args.layout_confidence == 0.5
     assert args.hf_repo == DEFAULT_HF_REPO
     assert args.model_version == DEFAULT_MODEL_REVISION
@@ -161,6 +170,78 @@ def test_layout_backend_invalid_choice_rejected(capsys: pytest.CaptureFixture[st
     with _argv("--layout-backend", "fancy-model", "page.png"), pytest.raises(SystemExit):
         parse_args()
     assert "argument --layout-backend: invalid choice" in capsys.readouterr().err
+
+
+def test_layout_directory_expands_home() -> None:
+    with _argv("--local-layout-dir", "~/", "page.png"):
+        args = parse_args()
+    assert args.local_layout_dir == Path.home()
+    assert args.hf_layout_repo is None
+
+
+def test_layout_sources_are_mutually_exclusive(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with (
+        _argv("--local-layout-dir", str(tmp_path), "--hf-layout-repo", "owner/model", "page.png"),
+        pytest.raises(SystemExit) as exc,
+    ):
+        parse_args()
+    assert exc.value.code == 2
+    assert (
+        "--hf-layout-repo: not allowed with argument --local-layout-dir" in capsys.readouterr().err
+    )
+
+
+@pytest.mark.parametrize("regular_file", [False, True], ids=["missing", "file"])
+def test_local_layout_source_requires_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], *, regular_file: bool
+) -> None:
+    checkpoint = tmp_path / "weights"
+    if regular_file:
+        checkpoint.touch()
+    with _argv("--local-layout-dir", str(checkpoint), "page.png"), pytest.raises(SystemExit) as exc:
+        parse_args()
+    assert exc.value.code == 2
+    error = capsys.readouterr().err
+    assert "argument --local-layout-dir:" in error
+    assert "must be an existing directory" in error
+
+
+@pytest.mark.parametrize("repo_id", ["owner/sub/repo", "https://huggingface.co/owner/repo", "a..b"])
+def test_hf_layout_source_requires_valid_repo_id(
+    repo_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with _argv("--hf-layout-repo", repo_id, "page.png"), pytest.raises(SystemExit) as exc:
+        parse_args()
+    assert exc.value.code == 2
+    assert "argument --hf-layout-repo: invalid Hugging Face repo ID" in capsys.readouterr().err
+
+
+def test_hf_layout_source_rejects_shadowing_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    checkpoint = tmp_path / "owner" / "model"
+    checkpoint.mkdir(parents=True)
+    with _argv("--hf-layout-repo", "owner/model", "page.png"), pytest.raises(SystemExit) as exc:
+        parse_args()
+    assert exc.value.code == 2
+    error = capsys.readouterr().err
+    assert "owner/model" in error
+    assert "--local-layout-dir" in error
+    assert "working directory" in error
+
+    with _argv("--local-layout-dir", "owner/model", "page.png"):
+        args = parse_args()
+    assert args.local_layout_dir == checkpoint
+
+
+def test_layout_checkpoint_option_is_removed(capsys: pytest.CaptureFixture[str]) -> None:
+    with _argv("--layout-checkpoint", "owner/model", "page.png"), pytest.raises(SystemExit) as exc:
+        parse_args()
+    assert exc.value.code == 2
+    assert "unrecognized arguments: --layout-checkpoint" in capsys.readouterr().err
 
 
 def test_layout_confidence_parsed_as_float():

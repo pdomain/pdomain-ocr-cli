@@ -33,12 +33,19 @@ Plain `--no-reorg` skips both `Page.reorganize_page()` and layout
 detection. The only exception is `--extract-illustrations`, which still
 requires layout regions to discover crop boxes.
 
+The `pp-doclayout-plus-l` backend supports two mutually exclusive ways
+to choose custom weights. Pass `--local-layout-dir` with an existing
+directory to load the weights offline. Pass `--hf-layout-repo` with a
+Hugging Face repository ID to load its latest weights and opt in to
+trusting the remote checkpoint.
+
 ## Flags
 
 | Flag | Purpose |
 |---|---|
 | `--layout-backend {none,contour,pp-doclayout-plus-l}` | Detector backend. `none` skips layout entirely. Default `pp-doclayout-plus-l`. |
-| `--layout-checkpoint PATH_OR_REPO` | Use a fine-tuned PP-DocLayout checkpoint instead of the default weights. |
+| `--local-layout-dir DIR` | Load PP-DocLayout weights offline from an existing directory. |
+| `--hf-layout-repo REPO_ID` | Load the latest PP-DocLayout weights from a Hugging Face repo you trust. |
 | `--layout-confidence THRESHOLD` | Minimum region confidence (0..1). Default 0.5. |
 | `--extract-illustrations` | Crop figure, decoration, and table regions into `i_<stem>_<n>.jpg`. Requires an enabled layout backend. |
 | `--layout-debug` | Write per-step layout debug text alongside outputs. |
@@ -56,8 +63,11 @@ pdomain-ocr --layout-backend none page.png
 # alongside the .txt output.
 pdomain-ocr --extract-illustrations page.png
 
-# Use a fine-tuned PP-DocLayout checkpoint (path or HF repo).
-pdomain-ocr --layout-checkpoint ~/my-finetuned-layout/ page.png
+# Load local PP-DocLayout weights.
+pdomain-ocr --local-layout-dir ~/my-finetuned-layout/ page.png
+
+# Load PP-DocLayout weights from a Hugging Face repository you trust.
+pdomain-ocr --hf-layout-repo owner/model page.png
 
 # Lower confidence threshold for noisier scans.
 pdomain-ocr --layout-confidence 0.3 page.png

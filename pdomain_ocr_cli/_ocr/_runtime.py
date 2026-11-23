@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, NotRequired, Protocol, TypedDict, TypeVar, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -21,8 +21,21 @@ if TYPE_CHECKING:
 
     class _LayoutModuleLike(Protocol):
         def get_detector(
-            self, model: str, /, *, device: str, confidence: float, checkpoint_path: str | None
+            self,
+            model: str,
+            /,
+            *,
+            device: str,
+            confidence: float,
+            checkpoint_path: str | None,
+            local_files_only: bool = False,
+            trust_remote_checkpoint: bool = False,
         ) -> LayoutDetector: ...
+
+    class _LayoutSourceOptions(TypedDict):
+        checkpoint_path: str | None
+        local_files_only: NotRequired[bool]
+        trust_remote_checkpoint: NotRequired[bool]
 
     class _ReorganizeUtilsModuleLike(Protocol):
         validate_word_preservation: ValidateWordPreservation
@@ -178,17 +191,28 @@ def load_predictor(det_path: Path, reco_path: Path) -> object:
 
 
 def load_layout_detector(args: CliArgs, device: str) -> LayoutDetector:
-    from pdomain_ocr_cli._ocr._hf_models import silence_transformers_load_chatter
+    from pdomain_ocr_cli._ocr._hf_models import (
+        silence_transformers_load_chatter,
+        validate_hf_layout_repo,
+        validate_local_layout_dir,
+    )
 
     _ = silence_transformers_load_chatter()
     module = cast(
         "_LayoutModuleLike", cast("object", importlib.import_module("pdomain_book_tools.layout"))
     )
+    source: _LayoutSourceOptions = {"checkpoint_path": None}
+    if args.local_layout_dir is not None:
+        validate_local_layout_dir(args.local_layout_dir)
+        source = {"checkpoint_path": args.local_layout_dir.as_posix(), "local_files_only": True}
+    elif args.hf_layout_repo is not None:
+        validate_hf_layout_repo(args.hf_layout_repo)
+        source = {"checkpoint_path": args.hf_layout_repo, "trust_remote_checkpoint": True}
     return module.get_detector(
         args.layout_model,
         device=device,
         confidence=args.layout_confidence,
-        checkpoint_path=args.layout_checkpoint,
+        **source,
     )
 
 

@@ -91,6 +91,8 @@ Where a feature is a thin pass-through, the library work is tracked in
 
 ## Remaining work
 
+- **Planned:** Standardize CLI option names and separate local and Hub layout
+  sources. [Implementation plan](plans/2026-11-23-cli-option-standardization.md)
 - **Later:** `--normalize-output` for long-s and ligatures, after a shared
   function exists.
 

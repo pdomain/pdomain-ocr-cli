@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import re
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from pdomain_ocr_cli._ocr._hf_models import DEFAULT_HF_REPO
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # Revision values that resolve to an unpinned, moving target rather than an
 # immutable tag or commit. ``None`` is the pre-parse-args sentinel (any
@@ -22,7 +25,8 @@ class ModelSecurityArgs(Protocol):
     model_version: str | None
     detection: str | None
     recognition: str | None
-    layout_checkpoint: str | None
+    local_layout_dir: Path | None
+    hf_layout_repo: str | None
 
 
 def model_security_warnings(args: ModelSecurityArgs) -> tuple[str, ...]:
@@ -58,9 +62,14 @@ def model_security_warnings(args: ModelSecurityArgs) -> tuple[str, ...]:
             "warning: local PyTorch checkpoint paths are trusted executable inputs; only pass "
             + ".pt files from trusted sources."
         )
-    if args.layout_checkpoint:
+    if args.local_layout_dir is not None:
         warnings.append(
-            "warning: layout checkpoint is a model trust boundary; only use trusted local paths "
-            + "or Hugging Face repos."
+            "warning: a local layout checkpoint is a model trust boundary; only use weights "
+            + "from sources you trust."
+        )
+    if args.hf_layout_repo is not None:
+        warnings.append(
+            "warning: a custom Hugging Face layout repo is a model trust boundary; only use "
+            + "repos you trust."
         )
     return tuple(warnings)

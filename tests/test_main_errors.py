@@ -22,6 +22,8 @@ from pdomain_ocr_cli._ocr._page_processing import SinglePageDocument
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from pdomain_ocr_cli._cli_args import ParsedCliArgs
+
 # ---------------------------------------------------------------------------
 # Atomic-write / JSON sidecar cleanup
 # ---------------------------------------------------------------------------
@@ -1025,6 +1027,83 @@ def test_main_layout_prefetch_error_exits_clean(
     err = capsys.readouterr().err
     assert "ERROR resolving layout model files" in err
     assert "layout repo unavailable" in err
+
+
+@pytest.mark.parametrize("backend", ["none", "contour"])
+@pytest.mark.parametrize("source_option", ["--local-layout-dir", "--hf-layout-repo"])
+def test_main_layout_source_requires_pp_doclayout_before_startup(
+    backend: str,
+    source_option: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_main: Callable[..., None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    source = str(tmp_path) if source_option == "--local-layout-dir" else "owner/model"
+    resolve_ocr = MagicMock()
+    prefetch = MagicMock()
+    pick_device = MagicMock()
+    monkeypatch.setattr(_hf_models, "resolve_ocr_models", resolve_ocr)
+    monkeypatch.setattr(_hf_models, "prefetch_layout_files", prefetch)
+    monkeypatch.setattr(_runtime, "detect_torch_device", pick_device)
+
+    with pytest.raises(SystemExit) as exc:
+        run_main("--layout-backend", backend, source_option, source, "page.png")
+
+    assert exc.value.code == 2
+    assert (
+        f"{source_option} requires --layout-backend pp-doclayout-plus-l" in capsys.readouterr().err
+    )
+    resolve_ocr.assert_not_called()
+    prefetch.assert_not_called()
+    pick_device.assert_not_called()
+
+
+def test_main_disappeared_layout_directory_reports_local_error(
+    mock_heavy_deps: Callable[..., object],
+    monkeypatch: pytest.MonkeyPatch,
+    run_main: Callable[..., None],
+    single_image: tuple[Path, Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    resolve_layout_source = _hf_models.resolve_layout_source
+    mock_heavy_deps()
+    monkeypatch.setattr(_hf_models, "resolve_layout_source", resolve_layout_source)
+    image, out_dir = single_image
+    checkpoints = tmp_path / "weights"
+    checkpoints.mkdir()
+    parse_args = ocr_to_txt.parse_args
+
+    def parse_and_remove_layout_directory() -> ParsedCliArgs:
+        args = parse_args()
+        checkpoints.rmdir()
+        return args
+
+    prefetch = MagicMock()
+    pick_device = MagicMock()
+    monkeypatch.setattr(ocr_to_txt, "parse_args", parse_and_remove_layout_directory)
+    monkeypatch.setattr(_hf_models, "prefetch_layout_files", prefetch)
+    monkeypatch.setattr(_runtime, "detect_torch_device", pick_device)
+
+    with pytest.raises(SystemExit) as exc:
+        run_main(
+            "--no-update-check",
+            "--local-layout-dir",
+            str(checkpoints),
+            "-o",
+            str(out_dir),
+            str(image),
+        )
+
+    assert exc.value.code == 1
+    error = capsys.readouterr().err
+    assert "local layout directory" in error
+    assert str(checkpoints) in error
+    assert "connection" not in error
+    prefetch.assert_not_called()
+    pick_device.assert_not_called()
 
 
 def test_main_layout_resolution_system_exit_is_preserved(

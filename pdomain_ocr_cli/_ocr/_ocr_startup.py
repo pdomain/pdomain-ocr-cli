@@ -43,8 +43,13 @@ def load_ocr_startup(args: CliArgs, policy: RunPolicy) -> OcrStartup:
             if layout_repo is not None:
                 _ = _hf_models.prefetch_layout_files(layout_repo, layout_revision)
         except Exception as exc:
+            source = (
+                "local layout directory"
+                if args.local_layout_dir is not None
+                else "layout model source and your connection"
+            )
             raise RuntimeSetupError(
-                f"ERROR resolving layout model files: {exc}\nCheck the layout model source and your connection, then retry."
+                f"ERROR resolving layout model files: {exc}\nCheck the {source}, then retry."
             ) from exc
 
     print("Importing deep-learning runtime (PyTorch + DocTR)...", flush=True)  # noqa: T201  # CLI output
@@ -69,7 +74,7 @@ def load_ocr_startup(args: CliArgs, policy: RunPolicy) -> OcrStartup:
         print("Loading layout model...", flush=True)  # noqa: T201  # CLI output
         try:
             layout_detector = _runtime.load_layout_detector(args, device)
-        except (ImportError, ValueError) as exc:
+        except (ImportError, OSError, ValueError) as exc:
             raise RuntimeSetupError(f"ERROR: {exc}") from exc
         print(f"Layout model loaded:      {layout_descriptor} (device={device})")  # noqa: T201  # CLI output
     elif policy.layout_configured:

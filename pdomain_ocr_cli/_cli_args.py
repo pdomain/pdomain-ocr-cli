@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from typing import cast
 
 from pdomain_ocr_cli._ocr._batch_plan import positive_int
@@ -12,8 +13,14 @@ from pdomain_ocr_cli._ocr._hf_models import (
     DEFAULT_DET_FILENAME,
     DEFAULT_HF_REPO,
     DEFAULT_RECO_FILENAME,
+    validate_hf_layout_repo,
+    validate_local_layout_dir,
 )
 from pdomain_ocr_cli._updates._update_check import VERSION as _VERSION
+
+# The commit behind the Hugging Face tag v0.7. A tag can be moved; a commit cannot.
+DEFAULT_MODEL_REVISION = "8b7f9b31d55015d16febaa99ae1d42960904028c"
+DEFAULT_LAYOUT_MODEL = "pp-doclayout-plus-l"
 
 
 @dataclass
@@ -38,14 +45,23 @@ class CliArgs:
     layout_debug: bool
     layout_debug_dir: str | None
     layout_model: str
-    layout_checkpoint: str | None
+    local_layout_dir: Path | None
+    hf_layout_repo: str | None
     layout_confidence: float
     no_update_check: bool
     batch_pages: int
     inputs: list[str]
 
 
-def coerce_cli_args(args: argparse.Namespace) -> CliArgs:
+class ParsedCliArgs(argparse.Namespace):
+    def __init__(self) -> None:
+        super().__init__()
+        self.layout_model: str = DEFAULT_LAYOUT_MODEL
+        self.local_layout_dir: Path | None = None
+        self.hf_layout_repo: str | None = None
+
+
+def coerce_cli_args(args: ParsedCliArgs) -> CliArgs:
     return CliArgs(
         detection=cast("str | None", args.detection),
         recognition=cast("str | None", args.recognition),
@@ -66,8 +82,9 @@ def coerce_cli_args(args: argparse.Namespace) -> CliArgs:
         no_illustration_placeholders=cast("bool", args.no_illustration_placeholders),
         layout_debug=cast("bool", args.layout_debug),
         layout_debug_dir=cast("str | None", args.layout_debug_dir),
-        layout_model=cast("str", args.layout_model),
-        layout_checkpoint=cast("str | None", args.layout_checkpoint),
+        layout_model=args.layout_model,
+        local_layout_dir=args.local_layout_dir,
+        hf_layout_repo=args.hf_layout_repo,
         layout_confidence=cast("float", args.layout_confidence),
         no_update_check=cast("bool", args.no_update_check),
         batch_pages=cast("int", args.batch_pages),
@@ -105,12 +122,24 @@ def _positive_batch_pages(s: str) -> int:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
-# The commit behind the Hugging Face tag v0.7. A tag can be moved; a commit cannot.
-DEFAULT_MODEL_REVISION = "8b7f9b31d55015d16febaa99ae1d42960904028c"
-DEFAULT_LAYOUT_MODEL = "pp-doclayout-plus-l"
+def _local_layout_dir(value: str) -> Path:
+    try:
+        path = Path(value).expanduser().absolute()
+        validate_local_layout_dir(path)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return path
 
 
-def parse_args() -> argparse.Namespace:
+def _hf_layout_repo(value: str) -> str:
+    try:
+        validate_hf_layout_repo(value)
+    except (OSError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return value
+
+
+def parse_args() -> ParsedCliArgs:
     """Parse and return the CLI arguments for ``pdomain-ocr``."""
     p = argparse.ArgumentParser(
         usage="%(prog)s [options] IMAGE_OR_DIR [IMAGE_OR_DIR ...]",
@@ -257,11 +286,27 @@ def parse_args() -> argparse.Namespace:
             "Choose none to skip layout detection."
         ),
     )
-    _ = layout.add_argument(
-        "--layout-checkpoint",
+    layout_source = layout.add_mutually_exclusive_group()
+    _ = layout_source.add_argument(
+        "--local-layout-dir",
+        type=_local_layout_dir,
         default=None,
-        metavar="PATH_OR_REPO",
-        help="Use a custom PP-DocLayout checkpoint from a local path or Hugging Face repo.",
+        metavar="DIR",
+        help=(
+            "Load PP-DocLayout weights from an existing local directory without downloading. "
+            f"Requires --layout-backend {DEFAULT_LAYOUT_MODEL}."
+        ),
+    )
+    _ = layout_source.add_argument(
+        "--hf-layout-repo",
+        type=_hf_layout_repo,
+        default=None,
+        metavar="REPO_ID",
+        help=(
+            "Load the latest PP-DocLayout weights from a Hugging Face repo. "
+            "Selecting this option opts in to trusting the remote checkpoint. "
+            f"Requires --layout-backend {DEFAULT_LAYOUT_MODEL}."
+        ),
     )
     _ = layout.add_argument(
         "--layout-confidence",
@@ -355,4 +400,11 @@ def parse_args() -> argparse.Namespace:
         default=False,
         help="Skip automatic update checks for this run. Also set by PD_OCR_NO_UPDATE_CHECK=1.",
     )
-    return p.parse_args()
+    args = ParsedCliArgs()
+    _ = p.parse_args(namespace=args)
+    if args.layout_model != DEFAULT_LAYOUT_MODEL:
+        if args.local_layout_dir is not None:
+            p.error(f"--local-layout-dir requires --layout-backend {DEFAULT_LAYOUT_MODEL}")
+        if args.hf_layout_repo is not None:
+            p.error(f"--hf-layout-repo requires --layout-backend {DEFAULT_LAYOUT_MODEL}")
+    return args

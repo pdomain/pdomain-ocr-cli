@@ -107,7 +107,8 @@ class _HfArgs(Protocol):
     det_filename: str
     reco_filename: str
     layout_model: str
-    layout_checkpoint: str | None
+    local_layout_dir: Path | None
+    hf_layout_repo: str | None
 
 
 class _PdBookToolsHfModule(Protocol):
@@ -121,9 +122,7 @@ class _PdBookToolsHfModule(Protocol):
 
     def prefetch_layout_files(self, *args: object, **kwargs: object) -> object: ...
 
-    def resolve_layout_source(
-        self, layout_model: str, layout_checkpoint: str | None = None
-    ) -> tuple[str | None, str | None, str]: ...
+    def resolve_layout_source(self, layout_model: str) -> tuple[str | None, str | None, str]: ...
 
     def resolve_ocr_models(
         self,
@@ -253,9 +252,42 @@ def reco_source_descriptor(args: _HfArgs, reco_path: Path) -> str:
 # ---------------------------------------------------------------------------
 
 
+def validate_local_layout_dir(path: Path) -> None:
+    if not path.is_dir():
+        raise FileNotFoundError(f"local layout directory must be an existing directory: {path}")
+
+
+def validate_hf_layout_repo(repo_id: str) -> None:
+    from huggingface_hub.errors import HFValidationError
+
+    # Hub exposes the public import at runtime but omits its typed re-export.
+    if TYPE_CHECKING:
+        from huggingface_hub.utils._validators import validate_repo_id
+    else:
+        from huggingface_hub.utils import validate_repo_id
+
+    try:
+        validate_repo_id(repo_id)
+    except HFValidationError as exc:
+        raise ValueError(f"invalid Hugging Face repo ID: {exc}") from exc
+    # The model loader can interpret a repo ID that matches a relative path as local.
+    if Path(repo_id).exists():
+        raise ValueError(
+            f"Hugging Face repo ID {repo_id!r} also names an existing local path. "
+            + "Use --local-layout-dir for local weights or run from a different working directory "
+            + "to load the Hugging Face repo."
+        )
+
+
 def resolve_layout_source(args: _HfArgs) -> tuple[str | None, str | None, str]:
     """Return ``(repo, revision, descriptor)`` from argparse-shaped args."""
-    return _resolve_layout_source_kwargs(args.layout_model, args.layout_checkpoint)
+    if args.local_layout_dir is not None:
+        validate_local_layout_dir(args.local_layout_dir)
+        return None, None, str(args.local_layout_dir)
+    if args.hf_layout_repo is not None:
+        validate_hf_layout_repo(args.hf_layout_repo)
+        return args.hf_layout_repo, None, f"{args.hf_layout_repo}@latest"
+    return _resolve_layout_source_kwargs(args.layout_model)
 
 
 def prefetch_default_models(*, revision: str, layout_model: str) -> None:

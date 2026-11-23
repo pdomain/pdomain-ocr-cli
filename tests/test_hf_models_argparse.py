@@ -134,18 +134,36 @@ def test_reco_descriptor_hf_path_with_custom_filename():
 # --- resolve_layout_source ---------------------------------------------------
 
 
-def test_resolve_layout_source_forwards_to_kwargs(monkeypatch):
-    captured = {}
+def test_resolve_default_layout_source_is_pinned() -> None:
+    assert resolve_layout_source(hf_args()) == (
+        "CT2534/PP-DocLayout_plus-L",
+        "32d3ea36944213ce46f157e9255852620e30eeca",
+        "CT2534/PP-DocLayout_plus-L@32d3ea36",
+    )
 
-    def fake_kwargs(layout_model, layout_checkpoint):
-        captured["layout_model"] = layout_model
-        captured["layout_checkpoint"] = layout_checkpoint
-        return ("layout/repo", "v1", "layout/repo@v1")
 
-    monkeypatch.setattr(_hf_models, "_resolve_layout_source_kwargs", fake_kwargs)
-    args = hf_args(layout_model="contour", layout_checkpoint="custom/repo")
-    repo, rev, descriptor = resolve_layout_source(args)
-    assert repo == "layout/repo"
-    assert rev == "v1"
-    assert descriptor == "layout/repo@v1"
-    assert captured == {"layout_model": "contour", "layout_checkpoint": "custom/repo"}
+@pytest.mark.parametrize(
+    ("backend", "descriptor"), [("none", ""), ("contour", "contour (built-in)")]
+)
+def test_resolve_builtin_layout_source(backend: str, descriptor: str) -> None:
+    assert resolve_layout_source(hf_args(layout_model=backend)) == (None, None, descriptor)
+
+
+def test_resolve_local_layout_source_has_no_hub_repo(tmp_path: Path) -> None:
+    assert resolve_layout_source(hf_args(local_layout_dir=tmp_path)) == (None, None, str(tmp_path))
+
+
+def test_resolve_missing_local_layout_source_raises(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="local layout directory"):
+        resolve_layout_source(hf_args(local_layout_dir=tmp_path / "missing"))
+
+
+def test_resolve_hf_layout_source_uses_latest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert resolve_layout_source(hf_args(hf_layout_repo="owner/model")) == (
+        "owner/model",
+        None,
+        "owner/model@latest",
+    )
