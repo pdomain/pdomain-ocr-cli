@@ -17,14 +17,12 @@ Point it at a page scan (or a folder of them) and it writes a `.txt`
 file next to each image. Two things make the output more useful than
 plain OCR:
 
-- **Layout-aware reorganization.** Before reading the words, `pdomain-ocr`
-  looks at the whole page and figures out what each part is: the body
-  text, the figures, the captions underneath them, the running title at
-  the top, the page number at the bottom, and any sidenotes in the
-  margin. It uses that map to put the text together in the right order.
-  Captions stay with their figures, running titles and page numbers stay
-  at the top, and sidenotes stay separate from the paragraphs they sit
-  next to. By default, `pdomain-ocr` drops no OCR words. The opt-in flag
+- **Layout-aware reorganization.** The layout detector finds regions such
+  as body text, figures, captions, headers, footers, and sidenotes.
+  Reorganization uses those regions to arrange the recognized text.
+  Captions stay with their figures. Headers and footers stay at the page
+  boundaries, and sidenotes stay separate from the body. By default,
+  `pdomain-ocr` preserves every OCR word. The opt-in flag
   `--experimental-drop-figure-words` lets it drop noise found
   inside figures, and it always prints a warning when that happens. More
   in
@@ -48,11 +46,14 @@ environment, but the wheel is tested on Python 3.11, 3.12, and 3.13.
 `pdomain-ocr` works fine on CPU. Add an NVIDIA GPU and it goes faster — worth
 it when you're running through a whole book rather than one page.
 
-> ⚠️ **Heads up — disk space.** The CUDA build of PyTorch is roughly
-> 2–3 GB. CPU mode is smaller if disk space is tight.
+CUDA-enabled PyTorch adds several gigabytes to the installation. The
+CPU build uses less disk space.
 
-- **NVIDIA on Linux/Windows** — install [driver 525 or newer](https://www.nvidia.com/en-us/drivers/), then run the install script. It reads `nvidia-smi` and downloads the matching PyTorch build. The steps are in the [GPU setup guide](https://github.com/pdomain/pdomain-ocr-simple-gui/blob/master/docs/usage/nvidia-gpu-setup.md). The installer does not install the driver.
-- **Apple Silicon Mac** — kicks in automatically, nothing to install. *(Unverified — feedback welcome.)*
+- **NVIDIA on Linux and Windows.** Install a compatible NVIDIA driver,
+  then run the install script. It reads `nvidia-smi` and lets uv choose
+  the PyTorch build. See the [NVIDIA driver downloads](https://www.nvidia.com/en-us/drivers/)
+  and [GPU installation details](docs/architecture/installation-and-updates.md#gpu-acceleration-mechanics).
+- **Apple Silicon Mac** uses PyTorch MPS when available and falls back to CPU.
 - **No GPU** — nothing to do; CPU is the default.
 
 Already installed without a GPU? Re-run the install script — it
@@ -173,6 +174,9 @@ Automatic update checks are off by default. See how to
 
 ## Usage
 
+Pass image files or directories directly to start OCR. Check
+`pdomain-ocr --help` for the options in your installed version.
+
 ```sh
 # OCR a single image (output written alongside as page.txt)
 pdomain-ocr page.png
@@ -196,10 +200,9 @@ pdomain-ocr --version
 See the [single-image and folder walkthrough](docs/usage/cli-usage.md#see-where-a-single-image-and-a-folder-write-their-text)
 for terminal screenshots, copyable commands, and where the text files go.
 
-The full flag reference (quote and em-dash normalization, model pinning,
-layout-detector options, illustration extraction, debug output) lives in
-[docs/usage/cli-usage.md](docs/usage/cli-usage.md). `pdomain-ocr --help` lists everything
-authoritatively.
+The [CLI usage guide](docs/usage/cli-usage.md) lists all OCR options,
+including model selection, text normalization, illustration extraction,
+and diagnostics.
 
 ---
 
@@ -246,11 +249,9 @@ you're processing tens or hundreds of pages in a single run.
 
 A few things to check:
 
-- **`nvidia-smi` not found** — the NVIDIA driver is not available
-  in your environment. Install [driver 525 or newer](https://www.nvidia.com/en-us/drivers/),
-  then re-run the install script. The
-  [GPU setup guide](https://github.com/pdomain/pdomain-ocr-simple-gui/blob/master/docs/usage/nvidia-gpu-setup.md)
-  has the steps.
+- **`nvidia-smi` not found.** Check that your environment can run
+  `nvidia-smi`. Install a compatible [NVIDIA driver](https://www.nvidia.com/en-us/drivers/)
+  if needed, then rerun the install script.
 - **Running in Docker / devcontainer** — make sure the container was
   started with `--gpus all` and the NVIDIA Container Toolkit is
   configured on the host (see
@@ -322,16 +323,31 @@ You'll need the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cl
 
 ## Uninstall
 
+On Linux and macOS, use the CLI to preview and confirm removal of a
+`uv tool` installation.
+
 ```sh
-uv tool uninstall pdomain-ocr-cli
+pdomain-ocr uninstall --preview
+pdomain-ocr uninstall
 ```
 
-To also remove the cached models, check your `HF_HOME` environment variable for the cache location:
+The default keeps update settings and cached models. See the
+[uninstall options](docs/usage/cli-usage.md#uninstall-options) for optional
+cleanup.
+
+On Windows, use the PowerShell installer to preview and confirm removal.
+
+```powershell
+$installer = 'https://raw.githubusercontent.com/pdomain/pdomain-ocr-cli/master/install.ps1'
+$script = [scriptblock]::Create((Invoke-RestMethod $installer))
+& $script -UninstallPreview
+& $script -Uninstall
+```
+
+To remove just the CLI environment on any platform, use uv.
 
 ```sh
-echo $HF_HOME   # custom location if set
-# Default location:
-rm -rf ~/.cache/huggingface/hub/models--pdomain--pdomain-ocr-models
+uv tool uninstall pdomain-ocr-cli
 ```
 
 ---
@@ -378,7 +394,10 @@ Quick start:
 ```sh
 git clone https://github.com/pdomain/pdomain-ocr-cli
 cd pdomain-ocr-cli
-just setup            # regular dev setup against the pinned pdomain-book-tools version
-# — or —
-just local-dev        # also clones ../pdomain-book-tools and installs it editable
+just setup            # install locked dependencies and development tools
+# Optional:
+just local-dev        # switch to editable sibling packages
 ```
+
+`just local-dev` clones missing `pdomain-book-tools` and `pdomain-ops`
+siblings and installs them in the existing development environment.

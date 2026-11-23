@@ -35,7 +35,7 @@ Level: I1                 # I1 repo-wide | I2 narrow/local
 - **Affected version:** <pkg + version / commit>
 - **Read when:** <when a future agent should pull this up>
 - **Search terms:** <comma-separated symptoms, error strings, component names>
-- **Relates to:** [<governed doc>](<relative/path.md>)
+- **Relates to:** `[Governed doc title](relative/path.md)` (replace with a real link)
 
 ## Summary
 
@@ -92,6 +92,7 @@ contradiction up front if there is one.>
 
 ## Resolution
 
-_Open._ When fixed: set frontmatter + Agent Index `Status: retired`, add the
-resolving commit/spec link here, move the README pointer to "Resolved", and route
-the retirement through `doc-retirer`.
+_Open._ Once resolved, record the fixing commit or decision and route the
+report through `doc-retirer`. Promote any facts readers still need and
+remove the open-index link. The retirement record goes in
+`docs/context/decisions.md`.

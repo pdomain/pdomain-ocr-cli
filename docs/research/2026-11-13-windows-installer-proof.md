@@ -74,8 +74,8 @@ the `docker` account set `EnableLUA` to 1, `ConsentPromptBehaviorUser` to 3
 
 ## Evidence
 
-**VM state.** Windows PowerShell 5.1.26100.7920. UAC is off: `EnableLUA` is
-0, so administrators always run elevated and no consent prompt can appear.
+**Initial VM state.** Windows PowerShell 5.1.26100.7920. UAC was off:
+`EnableLUA` was 0, so administrators ran elevated and saw no consent prompt.
 Every execution-policy scope was `Undefined`, which Windows 11 treats as
 `Restricted`. The owner's earlier manual install left Visual C++ runtime
 14.52.37029 in place.
@@ -151,9 +151,8 @@ OCR as `pdtest` then exited 0 in 81 seconds with byte-identical output.
 - With UAC on, a standard user gets a real credential prompt for the
   runtime step only. Cancelling it fails clearly, and approving it repairs a
   missing or old runtime without a restart.
-- The final installer works under the default `Restricted` policy without
-  the session-only command, so the README no longer asks for it. The
-  installer published before this fix still needs it.
+- The revised installer ran under the default `Restricted` policy without
+  a session-only policy command. The earlier installer required that command.
 - Retrying uv's own network failures fixed a real install. The pdomain index
   on GitHub Pages returned 503 for several seconds at a time.
 - A standard account can install and run `pdomain-ocr` once the Visual C++
@@ -179,10 +178,9 @@ OCR as `pdtest` then exited 0 in 81 seconds with byte-identical output.
 - Only Windows PowerShell 5.1 ran; PowerShell 7 on Windows did not.
 - This is a one-page CPU smoke test, not a check of OCR quality, GPU use or
   CUDA detection on Windows.
-- OCR ran only after the first install. After the final install, only
-  `pdomain-ocr --version` was checked.
-- These runs used the published 0.9.3 wheel with the fixed installer, read
-  from the shared folder. After v0.9.4 was released, the README's exact
-  `irm` command installed v0.9.4 from GitHub as `pdtest` under the
-  `Restricted` policy, with the runtime check passing; OCR was not rerun
-  after that install.
+- Two standard-user OCR runs used the published 0.9.3 wheel with a fixed
+  installer from the shared folder. One ran after the first standard-user
+  install and one after the successful runtime upgrade with UAC enabled.
+- The later GitHub v0.9.4 install used the README command as `pdtest` under
+  the `Restricted` policy. The runtime check passed. That run covered install
+  and runtime readiness only.

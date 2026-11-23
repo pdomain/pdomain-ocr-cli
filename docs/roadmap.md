@@ -82,7 +82,8 @@ Never silently drop OCR words.
 
 Output options may change a word's role or suppress a placeholder block.
 
-Caption text and OCR text stay unless the experimental drop flag is on.
+Caption text survives placeholder suppression. The experimental flag
+`--experimental-drop-figure-words` allows dropping words inside figure regions.
 
 Run `AI=1 just ci` before committing.
 
@@ -187,6 +188,9 @@ Do not start a repository for any of these:
 
 Current behavior, with evidence, lives in these docs:
 
+- The CLI takes page paths directly. Layout weights can come from an existing
+  local directory or a Hugging Face repository. The usage guide lists the
+  current option names and short forms. [CLI usage](usage/cli-usage.md).
 - Curly-quote and em-dash cleanup. The CLI calls
   `pdomain_book_contracts.text.text_normalize` and does not keep a second
   copy. See

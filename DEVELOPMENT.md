@@ -8,20 +8,21 @@ Kind: process
 
 # Developing pdomain-ocr-cli
 
-This document covers the developer workflows for `pdomain-ocr-cli`. End-user
-install / usage docs live in [`README.md`](README.md).
+Use `just setup` for development in this repository, or add editable sibling
+checkouts when you also need to change upstream code. For end-user installation
+and OCR examples, see the [README](README.md).
 
 ## Prerequisites
 
-- [`uv`](https://docs.astral.sh/uv/) (Python package + tool manager)
+- [`uv`](https://docs.astral.sh/uv/) 0.11.16 or newer
 - Python `>=3.11,<3.14` (uv will provision one if needed)
 - `git`
 - `just` on `PATH`
-- For local-dev workflows: `pdomain-book-tools` available as a sibling checkout
-  at `../pdomain-book-tools`. `just local-setup` clones it for you.
-- For local-dev workflows that edit `pdomain-ops` side-by-side: a sibling
-  `../pdomain-ops` checkout. `just local-setup` clones it for you.
-- Optional: NVIDIA GPU + CUDA Toolkit for GPU-accelerated OCR (see README).
+- For local development with sibling checkouts, use `just local-setup` to
+  clone missing `pdomain-book-tools` and `pdomain-ops` repositories. The recipe
+  uses the GitHub CLI (`gh`) when cloning is needed.
+- For CUDA acceleration, install a compatible NVIDIA driver. See
+  [GPU acceleration](docs/architecture/installation-and-updates.md#gpu-acceleration-mechanics).
 
 ## Quick start
 
@@ -35,26 +36,27 @@ cd pdomain-ocr-cli
 just setup
 ```
 
-This syncs the dev deps from `pyproject.toml`, including `pdomain-book-tools`
-within its `>=0.31.3,<0.32` range from the self-hosted `pdomain-index-pip` index, and installs
-pre-commit hooks. You can now run
-`uv run pdomain-ocr ...` without installing globally.
+Setup syncs dependencies from `uv.lock`, provisions PowerShell for installer
+tests, installs pre-commit hooks where supported, and refreshes the CLI
+version. Run the CLI from the project environment with
+`uv run pdomain-ocr page.png`.
 
 ### B. Editing pdomain repositories side-by-side
 
 ```sh
 git clone https://github.com/pdomain/pdomain-ocr-cli.git
 cd pdomain-ocr-cli
-just local-setup
+just setup
 just local-dev
 ```
 
 `local-setup` clones missing `pdomain-book-tools` and `pdomain-ops` sibling
 repositories. `local-dev` then:
 
-1. Installs both siblings editably into the canonical checkout's existing
-   environment without syncing dependencies.
-2. Writes the shared `.venv/.pdomain-local-mode` marker.
+1. Installs both siblings in editable mode without syncing dependencies.
+   It uses the canonical checkout environment created by `just setup`.
+2. Writes the `.pdomain-local-mode` marker in that environment. The directory
+   defaults to `.venv` and follows `UV_PROJECT_ENVIRONMENT` when set.
 3. Prompts you to verify sibling resolution with `just local-check`.
 
 If you also want pdomain-book-tools' own venv (to run its tests):
@@ -81,7 +83,7 @@ Both coverage floors default to 100. `PYTHON_VERSIONS` defaults to
 
 | Recipe | Purpose |
 | --- | --- |
-| `setup` | Install dev deps + pre-commit hooks (uses the exact `pdomain-book-tools` pin from `pdomain-index-pip`). |
+| `setup` | Sync locked dev dependencies, provision PowerShell, install pre-commit hooks and refresh the version. |
 | `refresh-version` | Force-reinstall the editable package so `pdomain-ocr --version` re-derives from current git state (hatch-vcs bakes the version at install time, not at runtime — run this after `git pull` / new local tags). |
 | `install` | Install `pdomain-ocr` as a `uv tool` from local source, auto-detecting CUDA. |
 | `uninstall` | Remove the installed `pdomain-ocr` uv tool. |
@@ -90,11 +92,14 @@ Both coverage floors default to 100. `PYTHON_VERSIONS` defaults to
 | `format-check` | Check formatting without changing files. |
 | `lint-check` | Check formatting and lint without changing files. |
 | `pre-commit-check` | Run pre-commit on all files. |
-| `test` | Run the pytest suite (`tests/`). |
+| `test` | Run the fast pytest suite. |
+| `test-slow` | Run the fast suite and the real-model tests. |
+| `test-integration` | Run the real-model integration module without coverage. |
+| `test-layout-integration` | Run the default-layout cases from the real-model integration module. |
 | `build` | `uv build` — produce sdist + wheel in `dist/`. |
 | `wheel-smoke` | Build the wheel, install it into isolated Python 3.11 / 3.12 / 3.13 environments, and run `pdomain-ocr --version`. Override with `PYTHON_VERSIONS="3.13"` for a focused local run. |
 | `wheel-smoke-one` | Focused wheel smoke for one interpreter. Set `PYTHON_VERSION=3.11`, `3.12`, or `3.13`. |
-| `check-release-deps` | Fail release if runtime dependencies are path-sourced instead of package-index sourced. |
+| `check-release-deps` | Reject a path source for `pdomain-ops`. Run this separately from the release preflight. |
 | `ci` | `setup` → `pre-commit-check` → `lint-check` → `typecheck` → `coverage` → `installer-test` → `build` → `wheel-smoke` → `agent-practice-docs check --strict`. |
 | `ci-slow` | Run `ci`, then `coverage-slow` for full integration coverage. |
 | `clean` | Remove caches and `dist/`. |
@@ -105,15 +110,19 @@ Both coverage floors default to 100. `PYTHON_VERSIONS` defaults to
 | `upgrade-pdomain-book-tools` | Deprecated alias for `update-pdomain-deps`. |
 | `release-{patch,minor,major}` | Run release preflight, tag, push `master` and the tag, then build the artifacts and create the GitHub Release. |
 
+Run `just mac-test` or `just win-test` to dispatch the manual GitHub Actions
+install test for the latest published release. The corresponding
+`-watch` and `-logs` recipes follow a run or show its failed steps.
+
 ### Local-dev
 
-`local-setup` clones missing siblings, and `local-dev` runs it first. The
-other recipes except `local-check` and `local-uninstall` are guarded: without
-the local-dev marker they print an error and exit 1.
+`local-setup` clones missing siblings, and `local-dev` runs it first.
+`local-upgrade-deps`, `local-install`, `local-run`, `local-test`, and
+`local-test-slow` require the local-dev marker.
 
-None of them mutate `pyproject.toml`. Instead, they swap the pinned
-dependency for an editable install in the venv (or in the `uv tool`
-install).
+The recipes use editable installs in the project environment or the uv tool
+environment. `local-upgrade-deps` also refreshes the lockfile before restoring
+the editable project dependencies.
 
 | Recipe | Purpose |
 | --- | --- |
@@ -127,7 +136,8 @@ install).
 | `local-test` | Run the fast suite against editable siblings. |
 | `local-test-slow` | Run the full suite, including slow integration tests, against editable siblings. |
 
-Examples:
+Run commands that need the editable dependencies from the canonical checkout.
+That is where `local-dev` installs them.
 
 ```sh
 UV_NO_SYNC=1 uv run pdomain-ocr page.png --layout-debug
@@ -135,7 +145,7 @@ just local-check
 ```
 
 After `local-install`, run `pdomain-ocr page.png`. The tool tracks this checkout
-and editable `pdomain-book-tools`. Direct `pdomain-ops` uses the registry instead.
+and editable `pdomain-book-tools`. It resolves `pdomain-ops` from the package index.
 
 To revert to the published version:
 
@@ -183,10 +193,11 @@ diverged from `origin/master`. Local commits ahead of the remote are allowed
 and will be pushed. It then runs
 `just ci-slow`, creates an annotated `vX.Y.Z` tag, and pushes `master` and the
 tag. It then builds the release archives and attaches them to the GitHub
-Release. The automated workflows were removed on 2026-09-13.
+Release. The automated release workflows were removed on 2026-09-13.
 
-`pdomain-ops` and `pdomain-book-tools` resolve from the self-hosted pdomain pip index
-for release builds. Do not commit path-based sibling sources for release.
+`pdomain-ops`, `pdomain-book-tools`, and `pdomain-book-contracts` resolve from
+the self-hosted pdomain package index. Keep release dependency sources
+index-based and run `just check-release-deps` to check the `pdomain-ops` source.
 
 `install.sh` and `install.ps1` install the
 [latest stable GitHub release](https://github.com/pdomain/pdomain-ocr-cli/releases/latest).

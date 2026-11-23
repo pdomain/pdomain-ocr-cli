@@ -49,7 +49,7 @@ list are not scheduled. Git history keeps the review text.
 
 ## Rejected directions
 
-- Do not keep completed execution plans in `docs/archive/` when current code,
+- Do not keep completed execution plans when current code,
   tests, architecture, usage, or decisions already preserve their durable truth.
 - Do not recreate one `docs/issues/` file per former GitHub chore number; the
   roadmap is the backlog for that class of work.
@@ -84,7 +84,7 @@ Standing priority order remains in [`docs/roadmap.md`](../roadmap.md).
   `pdomain-book-contracts`. D-025 and the normalize spec still say
   `pdomain-book-tools`.
 - Decide whether to build the shared installer repository named on the
-  roadmap. Five sibling copies of `install.sh` / `install.ps1` exist today.
+  roadmap. The roadmap lists the repositories that carry installer copies.
 - Decide whether `docs/decisions/type-suppressions.md` should remain a
   separate decision record or be consolidated into
   [`docs/conventions/lint-deviations.md`](../conventions/lint-deviations.md).

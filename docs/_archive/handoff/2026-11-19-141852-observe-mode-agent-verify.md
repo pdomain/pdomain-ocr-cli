@@ -1,8 +1,9 @@
 ---
-kind: handoff
-status: "active"
+kind: archive
+status: retired
 created: "2026-11-19"
 created_at: "2026-11-19T14:18:52Z"
+last_verified: "2026-11-23"
 owner: agent:grok
 branch: master
 scope: agent-verify
@@ -14,6 +15,11 @@ host: grok
 ---
 
 # Handoff: observe-mode agent verify
+
+> **Retired.** Commit `e122480` enabled enforcement. See
+> [the current Agent Verify profile](../../../agent-verify.toml) for the
+> active mode and recipes. The notes below record the earlier observe-mode
+> setup.
 
 ## Goal
 

@@ -571,3 +571,10 @@ normalize-output spec, plan, and issue stay, because that flag is not built.
 - **Evidence:** `tests/test_parse_args.py`, `tests/test_runtime.py`, and
   `tests/test_pipeline_integration.py`. The installed wheel passed help
   checks and an offline CPU run with a local PP-DocLayout snapshot.
+
+### 2026-11-23 Agent Verify observe-mode handoff retired
+
+Commit `e122480` enabled enforcement. The [current Agent Verify profile](../../agent-verify.toml)
+uses `typecheck` for Python source changes and keeps `ci` as the outer gate.
+The [archived handoff](../_archive/handoff/2026-11-19-141852-observe-mode-agent-verify.md)
+records the earlier observe-mode setup.

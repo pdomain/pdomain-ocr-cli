@@ -40,7 +40,11 @@ pdomain-ocr --save-json page.png
 Supported file extensions include `.avif`, `.bmp`, `.gif`, `.heic`, `.heif`,
 `.j2k`, `.jp2`, `.jpeg`, `.jpf`, `.jpg`, `.jpx`, `.pbm`, `.pgm`, `.png`,
 `.pnm`, `.ppm`, `.tif`, `.tiff`, and `.webp`. Extensions are case-insensitive.
-The CLI warns when it skips other files.
+The CLI also recognizes image headers. It warns when an explicit file
+argument is not an image and skips non-images when scanning a directory.
+
+Prefix a directory name with `./` if it matches a maintenance command.
+For example, `pdomain-ocr ./download-models` processes that directory.
 
 ### See where a single image and a folder write their text
 
@@ -76,7 +80,7 @@ there is no per-image timeout. See [how the CLI limits image sizes and batches](
 ## Text normalization
 
 ```sh
-# Curly → straight quotes ('hi' "hi" → 'hi' "hi")
+# Curly quotes become straight quotes.
 pdomain-ocr --straight-quotes page.png
 
 # Em dash → ASCII double hyphen (— → --)
@@ -98,14 +102,16 @@ ASCII output normalization is deferred. See the [roadmap](../roadmap.md),
 The installer caches the default models. OCR fetches missing files when
 needed. The default OCR revision is the commit behind `v0.7` in
 `pdomain/pdomain-ocr-models` on Hugging Face. Use `--hf-revision` to select a
-different revision.
+different revision. When you choose another repository, also choose a
+revision from that repository. Otherwise the CLI still requests the
+default commit.
 
 ```sh
-# Select a Hugging Face revision from the default repo
-pdomain-ocr --hf-revision v1.2.0 page.png
+# Select a commit from the default repo
+pdomain-ocr --hf-revision 8b7f9b31d55015d16febaa99ae1d42960904028c page.png
 
-# Use a different HF Hub repo
-pdomain-ocr --hf-repo myorg/my-ocr-models page.png
+# For a different repository, give its repository ID and revision
+pdomain-ocr --hf-repo myorg/my-ocr-models --hf-revision main page.png
 
 # Override the filenames within the repo
 pdomain-ocr --hf-detection-file detection/custom.pt \
@@ -137,10 +143,16 @@ reading order. `--no-reorganization` skips layout unless you request
 See [how layout-aware OCR works](../architecture/layout-aware-ocr.md).
 
 To use custom PP-DocLayout weights, choose either a local directory or a
-Hugging Face repository. Both options require the default
-`pp-doclayout-plus-l` backend. Local weights load offline. Selecting
+Hugging Face repository. Both options require the
+`pp-doclayout-plus-l` backend, the default. The local directory must exist
+and contain a PP-DocLayout checkpoint. A snapshot of the default layout
+model includes `config.json`, `preprocessor_config.json`, and
+`model.safetensors`. The loader reads the directory without contacting the
+Hub for layout files. OCR weights still use the selected OCR model sources.
+
 `--hf-layout-repo` fetches the latest weights and opts in to trusting the
-remote checkpoint.
+remote checkpoint. The CLI rejects a Hub ID that also names an existing
+local path.
 
 ```sh
 # Skip layout detection entirely (faster, lower-quality reorg on
@@ -206,7 +218,7 @@ the count, and a sample of dropped words to stderr. Rerun with
 
 Each `--save-json` sidecar contains one page in `pages`. It also includes
 `source_lib`, `source_identifier` (the input filename), and `source_path`
-(the input path the CLI received).
+(the path to the image used by the CLI).
 
 ## Misc
 
@@ -233,10 +245,11 @@ to defer downloads. Run `pdomain-ocr download-models` to fill the cache later.
 | Command | What it does |
 | --- | --- |
 | `pdomain-ocr download-models` | Cache the default OCR and layout models. |
-| `pdomain-ocr update --check` | Show the latest stable release. |
+| `pdomain-ocr update --check` | Compare the installed version with the latest stable release. |
 | `pdomain-ocr update` | Ask before updating a `uv tool` installation. |
 | `pdomain-ocr update --yes` | Update without asking. |
-| `pdomain-ocr uninstall` | Remove a `uv tool` installation on macOS or Linux. |
+| `pdomain-ocr update --auto-check {on,off}` | Save your automatic update-check preference. |
+| `pdomain-ocr uninstall` | Preview and confirm removal of a `uv tool` installation on macOS or Linux. |
 
 The updater checks the approved version and loads the OCR runtime through
 the installed launcher. If the check fails, the worker tries to restore the
@@ -247,10 +260,31 @@ If the update stops before it reports a result, run the recovery command
 printed before activation. It works even if the launcher cannot start. If
 recovery reports a conflict, keep the journal and parked environment.
 
-If an input named `update` is in the current directory, run the updater from
-another directory. Use `./update` to select the OCR input explicitly.
+If an input named `update` is in the current directory, run the interactive
+updater from another directory. Explicit update modes such as
+`pdomain-ocr update --check` still work there. Use `./update` for the OCR input.
 
 See [how installation and updates work](../architecture/installation-and-updates.md).
+
+### Uninstall options
+
+The `uninstall` command requires a `uv tool` installation on Linux or macOS.
+Use `pdomain-ocr uninstall --preview` to see the paths and eligible cleanup
+options. Run `pdomain-ocr uninstall` and type `REMOVE` to confirm. By default,
+it keeps update settings, cached models, uv, and Python.
+
+| Flag | Effect |
+| --- | --- |
+| `--preview` | Show paths and eligible cleanup without removing anything. |
+| `--remove-settings` | Remove the CLI's saved update settings. |
+| `--remove-models` | Remove eligible verified model files owned only by this CLI. |
+| `--remove-uv` | Remove uv files that the installer can verify it owns. |
+| `--remove-python` | Remove the eligible managed Python build. |
+
+Cleanup can fail if ownership or eligibility cannot be verified. OCR inputs
+and outputs stay in place. On Windows, use the PowerShell installer's
+`-UninstallPreview` and `-Uninstall` options. See the
+[uninstall guide](../../README.md#uninstall).
 
 ### Environment variables
 
@@ -264,10 +298,15 @@ See [how installation and updates work](../architecture/installation-and-updates
 | `PD_OCR_DEBUG=1` | Show a traceback for image errors and a message for failed automatic update checks. |
 | `PD_OCR_REORGANIZE_STRICT=1` | Raise an error if reorganization drops words. By default, unexpected drops are restored with a warning. |
 | `HF_HOME`, `HF_HUB_CACHE` | Change the model cache location. The default is `~/.cache/huggingface/hub`. |
+| `HF_HUB_OFFLINE=1` | Use cached Hub files without contacting Hugging Face. The run fails if it needs missing files. |
 
 Use `--layout-debug` and `--layout-debug-dir` to control layout reports.
 
 ### Conflicting flags / no-op combinations
+
+The CLI rejects combining `--local-layout-dir` with `--hf-layout-repo`.
+It also rejects either flag with a backend other than `pp-doclayout-plus-l`,
+and `--extract-illustrations` with `--layout-backend none`.
 
 The CLI warns and continues when an option has no effect.
 
@@ -296,8 +335,9 @@ or `auto_check = false` in `update.toml`.
 
 `PD_OCR_AUTO_UPDATE_CHECK=1` or `0` takes precedence over the saved setting.
 Use `--no-auto-update-check` to turn off automatic checks for one run.
-`PD_OCR_NO_UPDATE_CHECK=1` turns off automatic checks for all runs that
-inherit it. Run `pdomain-ocr update --check` to check on demand.
+`PD_OCR_NO_UPDATE_CHECK=1` does the same for all runs that inherit it.
+Either takes precedence over `PD_OCR_AUTO_UPDATE_CHECK` and the saved
+setting. Run `pdomain-ocr update --check` to check on demand.
 
 ## Full flag table
 
@@ -309,7 +349,7 @@ Use full long option names. The CLI also accepts `-h`, `-r`, and `-o`.
 | --- | --- | --- | --- |
 | `--recursive` | `-r` | off | Recurse into subdirectories of input dirs. |
 | `--output-dir DIR` | `-o` | input's dir | Where `.txt` files, JSON files, and illustration crops are written. |
-| `--save-json` | | off | Write the OCR document as `<image>.json`. With `--no-reorganization`, the document contains raw OCR. |
+| `--save-json` | | off | Write the OCR document as `<stem>.json`. With `--no-reorganization`, the document contains raw OCR. |
 | `--extract-illustrations` | | off | Crop figure, decoration, and table regions. Requires an enabled layout backend. |
 
 ### Text normalization flags
@@ -324,7 +364,7 @@ Use full long option names. The CLI also accepts `-h`, `-r`, and `-o`.
 | Flag | Aliases | Default | Purpose |
 | --- | --- | --- | --- |
 | `--hf-repo REPO_ID` | | `pdomain/pdomain-ocr-models` | HF Hub repo for OCR models. |
-| `--hf-revision REVISION` | | commit behind `v0.7` | Hugging Face revision. Works with the default repo. |
+| `--hf-revision REVISION` | | commit behind `v0.7` | Hugging Face revision in the repository selected by `--hf-repo`. |
 | `--hf-detection-file PATH` | | `detection/pdomain-all-detection-model-finetuned.pt` | Detection-model path within the HF repo. |
 | `--hf-recognition-file PATH` | | `recognition/pdomain-all-recognition-model-finetuned.pt` | Recognition-model path within the HF repo. |
 | `--local-detection-file PT_FILE` | | — | Local detection `.pt` file. Supply both local model files. |

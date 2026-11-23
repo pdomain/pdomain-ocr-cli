@@ -64,11 +64,25 @@ Quote and dash cleanup uses `pdomain-book-contracts`. The batch path reads
 [retired](../decisions/2026-11-13-spec-followups-handoff-retirement.md). The
 [intent map](intent-map.md) records the four remaining owner decisions.
 
-GitHub hosts manual macOS and Windows install tests. Start them with
-`just mac-test` and `just win-test`. Run releases locally with
-`just release-{patch,minor,major}`.
+GitHub hosts manual macOS and Windows install tests of the latest published
+release. Start them with `just mac-test` and `just win-test`. Run releases
+locally with `just release-{patch,minor,major}`.
+
+Agent Verify reads its policy from `master`. Commit `e122480` switched it
+to enforce mode. The Stop check runs `just typecheck` for changes under
+`pdomain_ocr_cli/`.
 
 ## Test state
+
+The 2026-11-23 CLI standardization passed `just ci` with 940 tests and
+100% configured coverage. That run used the local `pdomain-ops` component
+registry checkout at `cf150b0` on the test import path. A run with published
+`pdomain-ops` 0.12.8 failed two existing model registry tests. The wheel
+smokes passed on Python 3.11, 3.12, and 3.13. All 15 real-model integration
+tests passed separately. An installed wheel also loaded a local layout
+snapshot offline and wrote valid OCR JSON.
+
+### Earlier updater checks
 
 The first updater passed full CI with 684 tests and 100% configured coverage.
 An isolated Linux tool install upgraded from 0.1.0 to
@@ -82,9 +96,10 @@ command and checks the new installation through the same launcher. Model
 prefetch reused the cache in the offline test. Windows also passed
 wrong-version rollback and recovery after either directory move.
 
-CI passed 820 tests at 100% configured coverage, with 16 slow tests skipped.
-The 16 real-model integration tests passed separately. Power-loss recovery
-and the restart-required update path remain unverified on Windows.
+That updater CI run passed 820 tests at 100% configured coverage, with 16 slow
+tests skipped. Its 16 real-model integration tests passed separately.
+Power-loss recovery and the restart-required update path remain unverified
+on Windows.
 
 ### Historical installer checks
 
@@ -123,9 +138,10 @@ That fast run does not establish real-model coverage. Windows PowerShell 5.1
 coverage is limited to the
 [Windows proof](../research/2026-11-13-windows-installer-proof.md).
 
-`just ci` installs the GPU dependencies three times for its wheel smoke test,
-and on 2026-11-10 that exceeded the quota on `/tmp`. Set `TMPDIR` to a directory
-on a larger disk if it fails with `Disk quota exceeded`.
+`just ci` installs the wheel and its dependencies in a temporary environment
+for each configured Python version. On 2026-11-10 the three environments
+exceeded the quota on `/tmp`. Set `TMPDIR` to a directory on a larger disk
+if the wheel smoke fails with `Disk quota exceeded`.
 
 ## Risks
 

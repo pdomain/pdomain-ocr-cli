@@ -12,13 +12,15 @@ This repo organizes documentation by its purpose and when contributors use it.
 
 - Install and update from the [README](../README.md#install).
 - Find OCR options in the [CLI usage guide](usage/cli-usage.md).
+- Review [CLI design conventions](conventions/cli-design.md) when changing a command.
 - Read how the installers work in [Installation and updates](architecture/installation-and-updates.md).
+- Set up a development environment with the [development guide](../DEVELOPMENT.md).
 
 | Folder | Purpose | Use when |
 | --- | --- | --- |
 | `architecture/` | Durable reference — how the system works today. | Capturing current shape (modules, data flow, contracts, current-state diagrams). |
 | `context/` | Authored current state, intent, and decision log. | Orienting before work or checking what is deferred. |
-| `conventions/` | Repo-local conventions (lint inventory, style notes). | Checking how this repo deviates from defaults. |
+| `conventions/` | CLI design and lint conventions. | Designing commands or checking project-specific lint rules. |
 | `decisions/` | ADRs — dated "we chose X because Y." | Recording a specific design choice with context and consequences. |
 | `issues/` | Governed evidence-bearing bug and investigation reports. | Filing a durable defect record (not standing backlog). |
 | `plans/` | Active execution — what order to make a spec real. | Sequencing work for an approved spec. |

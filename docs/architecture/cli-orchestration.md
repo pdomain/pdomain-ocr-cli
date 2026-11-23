@@ -23,8 +23,9 @@ Supersedes:
 verifies. The launcher dispatches commands, prepares the OCR run, and reports
 its final status. Positional page inputs start OCR. Flags choose options for
 that run. The launcher dispatches `download-models`, `update`, and `uninstall`
-as separate maintenance commands. The private `_ocr` package contains the
-model, batch, page, and artifact modules described below.
+as separate maintenance commands. Prefix an input named after a command with
+`./` to route it to OCR. The private `_ocr` package contains the model, batch,
+page, and artifact modules described below.
 
 1. `_cli_args` defines the command-line options, validates their values, and
    converts parsed arguments to typed settings. OCR and `download-models`
@@ -63,8 +64,9 @@ exit as clean CLI errors (not raw stack traces for expected resolve paths).
 A backend exception becomes `BatchRuntimeError`, and a batch must return
 exactly one result per submitted image.
 
-Batch planning uses the upstream image format check. It considers the suffix
-and reads up to 16 bytes to identify the format from the header.
+Batch planning uses the upstream image format check. It reads 16 bytes from
+the file and accepts a recognized suffix or header. Unreadable files and
+files shorter than 16 bytes are skipped.
 Every candidate image passes an admission check before it joins a batch.
 Files over 100 MiB or 100,000,000 decoded pixels are rejected as a per-image
 error, and the rest of the batch continues. The size and image-header checks
@@ -119,11 +121,11 @@ files.
 OCR and layout checkpoints are trusted inputs. The default OCR model is
 `pdomain/pdomain-ocr-models` at commit
 `8b7f9b31d55015d16febaa99ae1d42960904028c`, the commit behind the tag `v0.7`.
-A tag can be moved by the repository owner; a commit cannot. An unset revision
-or `latest` prints a trust warning. So does any other name that is neither a
-commit hash nor version-shaped, such as `main`, because a branch can move. Tags
-and branches cannot be told apart offline, so a version-shaped name counts as
-pinned. Custom checkpoint paths or repositories also print a warning. The CLI
+The repository owner can move a tag. The commit identifies fixed content.
+For the default repository, the CLI warns about a mutable revision such as
+`main` or `latest`. It treats commit-like and version-shaped values as
+pinned because it cannot distinguish a tag from a branch offline. Custom
+checkpoint paths and repositories also print a warning. The CLI
 does not sandbox model deserialization itself. `pdomain-book-tools` loads
 DocTR checkpoints with `torch.load(..., weights_only=True)` and rejects any
 checkpoint that is not a plain state dict of tensors.
@@ -133,16 +135,19 @@ a pickled object is refused at load time, and checks that the CLI passes no
 `torch_load` override.
 
 The layout source flags require PP-DocLayout. `--local-layout-dir` loads an
-existing directory in offline mode and skips layout prefetch. A directory
-that disappears during startup produces a local error. `--hf-layout-repo`
+existing checkpoint directory without contacting the Hub for layout files.
+The OCR models can still require downloads. A directory that disappears
+during startup produces a local error. `--hf-layout-repo`
 opts in to trusting a custom Hub checkpoint and prefetches its latest weights.
 The parser rejects a Hub ID that also names a local path. See the
 [layout options](../usage/cli-usage.md#layout-detection).
 
 The startup notices cover updates and GPU availability. Automatic update
-checks run only when enabled through the environment or saved preference. The update check stays silent on failure unless
-`PD_OCR_DEBUG` is set. Then an exception prints
-`update check failed: {type}: {message}` to stderr, without a traceback. The
+checks run only when enabled through the environment or saved preference.
+`--no-auto-update-check` and `PD_OCR_NO_UPDATE_CHECK` can suppress them.
+A failed automatic check stays silent unless `PD_OCR_DEBUG` is set. In that
+mode, an exception prints `update check failed: {type}: {message}` to stderr
+without a traceback. The
 message is the exception's own text and is not scrubbed. Three failures print
 `update check failed: {reason}` with a fixed reason and no response data: a
 response that is not a usable tag list, such as a rate-limit reply; no stable
@@ -185,14 +190,13 @@ only; it does not mutate the page used for JSON. No long-s or ligature map
 runs on that path.
 
 `pdomain-index-pip` publishes the wheel. The batch OCR path calls
-`pdomain_ops.gpu.doctr_batch.run_doctr_batch`. `pdomain-ops` 0.12.2 sets
-`page.ocr_rotation_degrees` from the degree list that `pdomain-book-tools`
-0.31.0 returns. This CLI does not call `from_images_ocr_via_doctr` a second
-time.
+`pdomain_ops.gpu.doctr_batch.run_doctr_batch`, which sets
+`page.ocr_rotation_degrees` from the degree list that
+`pdomain-book-tools` returns. The CLI reuses those angles for layout and crops.
 
-A specific compatibility fallback handles a missing
-`Document.from_images_ocr_via_doctr` attribute: `_run_doctr_batch` retries via
-`_run_doctr_batch_single_image_compat`. That path retains each page's rotation
+If the backend lacks `Document.from_images_ocr_via_doctr`,
+`_runtime.run_doctr_batch` retries through
+`run_doctr_batch_single_image_compat`. That path retains each page's rotation
 degrees. Other backend errors keep their normal error path.
 
 No long-s or ligature normalizer exists in this repository or in
@@ -223,8 +227,8 @@ The existing `local-run` recipe still delegates to a missing `run` recipe.
 
 Releases run locally, and GitHub runs nothing automatically. The
 CI, dependency-refresh, and release workflows were removed on 2026-09-13.
-The two workflows left, `.github/workflows/macos-install.yml` and
-`windows-install.yml`, run only when `just mac-test` or `just win-test` starts them.
+The two remaining install workflows use manual dispatch. Run
+`just mac-test` for macOS or `just win-test` for Windows.
 `just release-{patch,minor,major}` calls `scripts/do-release.sh`. It runs the
 `just ci-slow` preflight, creates and pushes the tag, builds the wheel and
 sdist, and creates the GitHub Release with those assets

@@ -51,17 +51,19 @@ replace slow tests of production OCR and reorganization.
 
 The fast gate runs the default pytest suite without tests marked `slow`. The
 slow gate adds model-backed integration tests for real OCR and default layout.
+Use `just test-integration` for only the real-model module, or
+`just test-layout-integration` for its default-layout cases. Both focused
+recipes disable coverage.
 
-Both paths use branch coverage. The configured floor is 100, and the
-`COV_FAIL_UNDER` and `COV_FAIL_UNDER_SLOW` environment variables can override
-the recipe floors. The percentage applies after the exclusions in
-`pyproject.toml`, rather than to every reachable production statement.
+The full fast and slow suites use branch coverage. The configured floor is
+100%. The `COV_FAIL_UNDER` and `COV_FAIL_UNDER_SLOW` environment variables can
+override the respective recipe floors. The percentage applies after the
+exclusions in `pyproject.toml`.
 
-Those exclusions include `__main__` guards, `NotImplementedError`, and explicit
-coverage pragmas. They also exclude reachable `_load_*`, `_pick_device`, and
-`_run_doctr_batch` helper bodies used as fast-test seams. Slow tests can still
-execute those bodies against real dependencies. The exclusion rationale lives
-beside the configuration; a 100% result does not establish real OCR accuracy.
+Those exclusions include `__main__` guards, `NotImplementedError`, explicit
+coverage pragmas, and functions whose names match the configured `_load_*`,
+`_pick_device`, or `_run_doctr_batch` patterns. The percentage measures code
+coverage. Use the real-model tests for inference checks.
 
 ## PowerShell and installer coverage
 
@@ -72,8 +74,8 @@ skip installer tests.
 `tests/test_install_ps1_cuda.py` invokes the real CUDA-detection helpers.
 `tests/test_install_ps1.py` and `tests/test_install_sh.py` exercise the installer
 entry points with fake release responses and package installs. They cover
-piped invocation, package indexes, and installer flags. On the update branch,
-they also test prefetch, update preferences, and release selection.
+piped invocation, package indexes, installer flags, model prefetch, update
+preferences, and release selection.
 
 `tests/test_install_ps1_vc_runtime.py` loads the function definitions from
 `install.ps1`'s syntax tree without running its main body. It replaces the
@@ -91,15 +93,16 @@ standard user, through install, retry and one-page CPU OCR. The
 [Windows proof](../research/2026-11-13-windows-installer-proof.md) lists what
 those runs did not cover, mainly the restart-required exit codes.
 
-On `feat/ocr-cli-update`, `tests/test_cli_update.py` uses test doubles to cover
-approval, install guards, saved preferences, and platform handoffs.
+`tests/test_cli_update.py` uses test doubles to cover approval, install
+guards, saved preferences, and platform handoffs.
 `tests/test_download_models.py` checks that prefetch uses the OCR defaults
 and reports download failures.
 
-An isolated Linux tool install verified a release update. Separate Linux checks
-verified fresh model downloads and offline cache reuse. Native Windows
-updater launcher replacement and restart behavior remain unverified. See the
-[installation and update architecture](installation-and-updates.md).
+Installed-wheel checks on Linux and native Windows verified update activation
+through the existing launcher. Separate Linux checks verified fresh model
+downloads and offline cache reuse. See the
+[update verification record](installation-and-updates.md#update-verification)
+for the rollback and recovery cases and the remaining limits.
 
 ## Word preservation
 

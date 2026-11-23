@@ -6,7 +6,7 @@ Last verified: 2026-11-07
 Kind: process
 ---
 
-# CLAUDE — pdomain-ocr-cli
+# Repository guidance for pdomain-ocr-cli
 
 This CLI tool turns scanned book pages into clean `.txt` files. It wraps
 `pdomain-book-tools` OCR/layout primitives with auto-rotation, layout-aware
@@ -18,16 +18,17 @@ reading-order reconstruction, and a user-facing `pdomain-ocr` command.
 |---|---|
 | `AI=1 just setup` | dev venv + pre-commit hooks (`pdomain-book-tools` from `pdomain-index-pip`) |
 | `just local-setup` | clone any missing sibling pd-* repos into the workspace |
-| `just local-dev` | switch to local-dev mode (editable `../pdomain-book-tools` + marker) |
+| `just local-dev` | switch to local-dev mode with editable `pdomain-book-tools` and `pdomain-ops` |
 | `just local-check` | print local-dev mode + per-sibling resolution |
 | `just local-upgrade-deps` | upgrade deps then restore editable siblings (local-mode only) |
-| `just local-install` / `just local-uninstall` | `uv tool install` with editable siblings / uninstall |
+| `just local-install` / `just local-uninstall` | install the CLI as a uv tool with editable `pdomain-book-tools`, or uninstall it |
 | `just local-run` | broken: `scripts/local-run.sh` calls `just run`, which the justfile lacks |
 | `just local-test` | run fast test suite against editable local-dev siblings (local-mode only) |
 | `just local-test-slow` | run full test suite incl. slow integration tests against editable local-dev siblings (local-mode only) |
 | `just update-pdomain-deps` | bump `>=` pins of pd-* sibling deps to `pdomain-index-pip` latest; leaves diff for review |
 | `AI=1 just test` | fast suite (`uv run pytest -n auto`; skips `@pytest.mark.slow`) |
 | `AI=1 just test-slow` | full suite incl. real-model integration tests |
+| `AI=1 just test-integration` / `AI=1 just test-layout-integration` | real-model OCR suite / its default-layout cases |
 | `AI=1 just lint` / `AI=1 just format` | ruff |
 | `AI=1 just build` | sdist + wheel into `dist/` |
 | `AI=1 just ci` | setup → pre-commit → lint-check → typecheck → coverage → installer-test → build → wheel-smoke → agent-practice-docs strict |
@@ -40,12 +41,9 @@ reading-order reconstruction, and a user-facing `pdomain-ocr` command.
 On failure, it prints a `FAIL:` line and filtered failure sections. Omit
 `AI=1` to see the full output directly.
 
-See the workspace-level `docs/process/local-dev.md` for the canonical
-local-dev pattern (spec #362).
-
 Legacy recipes `dev-local`, `install-local`, `uninstall-local`,
-`check-local-editable`, `run-local`, and `upgrade-deps-local` still work; the
-repo keeps them as deprecation aliases.
+`check-local-editable`, and `upgrade-deps-local` are deprecation aliases.
+`run-local` calls the same broken recipe as `local-run`.
 
 Full recipe list: `just --list`. Full dev setup: [`DEVELOPMENT.md`](DEVELOPMENT.md).
 
@@ -54,7 +52,9 @@ Full recipe list: `just --list`. Full dev setup: [`DEVELOPMENT.md`](DEVELOPMENT.
 - Always run `AI=1 just ci` before committing.
 - Use just recipes first; fall back to `uv run …` only when no recipe exists.
 - Never `python -m pytest`. Always `uv run pytest -n auto` or `just test`. Bare `python`/`python3`/`.venv/bin/python` miss the venv.
-- Never silently drop OCR words. Reorg, caption suppression, and all output paths must preserve every word — roles may change, words may not disappear.
+- Never silently drop OCR words. Reorganization and output options preserve
+  the recognized words by default. `--experimental-drop-figure-words` opts
+  in to dropping words inside figure regions.
 - `--no-illustration-placeholders` suppresses the placeholder block, not caption text. Caption words must survive in the output.
 - `pdomain-book-tools` is upstream for OCR/layout/image primitives. Coordinate with that agent before adding logic that belongs in the library.
 - `pdomain-book-tools` is `>=0.31.3,<0.32` in `pyproject.toml`, in both `dependencies` and the `gpu` extra. The cap stops a new 0.x minor, which may break the API. `just update-pdomain-deps` raises the floor within the cap and refuses a release past it. To accept a new minor, check it, raise both caps by hand, then run `uv lock`.
@@ -63,6 +63,7 @@ Full recipe list: `just --list`. Full dev setup: [`DEVELOPMENT.md`](DEVELOPMENT.
 ## Sibling repos
 
 - `../pdomain-book-tools/` — upstream dependency. Side-by-side editing: `just local-setup` + `just local-dev`.
+- `../pdomain-ops/` provides shared operations, including batch OCR and device selection.
 
 ## Docs
 
@@ -70,6 +71,7 @@ Full recipe list: `just --list`. Full dev setup: [`DEVELOPMENT.md`](DEVELOPMENT.
 - [`docs/roadmap.md`](docs/roadmap.md) — open priorities, now/next/later.
 - [`docs/architecture/layout-aware-ocr.md`](docs/architecture/layout-aware-ocr.md) — layout-aware OCR behavior.
 - [`docs/usage/cli-usage.md`](docs/usage/cli-usage.md) — end-user usage reference.
+- [CLI design conventions](docs/conventions/cli-design.md) cover flags, subcommands, and help.
 
 ## Issues
 
@@ -84,10 +86,8 @@ no longer used.
 
 ## docs/ folder
 
-This repo follows the workspace docs/ template — see [`docs/README.md`](docs/README.md). Active
-folders: `architecture/`, `context/`, `conventions/`, `decisions/`, `issues/`,
-`plans/`, `process/`, `research/`, `runbooks/`, `specs/`, `templates/`, and
-`usage/`.
+See the [documentation index](docs/README.md) for the active guides and their
+locations.
 
 **Superpowers redirect.** This repo has no `docs/superpowers/` subdirectory.
 So when a superpowers skill (e.g. `brainstorming`, `writing-plans`) tells you

@@ -29,7 +29,10 @@ in `pdomain-book-tools` 0.31.0. Quote and dash cleanup already lives in
 `pdomain-book-contracts`. The roadmap is the backlog, and it recommends
 that library as the home for a glyph map. The mode name is still open.
 
-Add `--normalize-output {none|ascii|...}` (default none) only after pdomain-book-tools provides shared normalization logic and a glyph map. CLI owns flag name, help, defaults, and applying normalization between reorg and text output.
+Add `--normalize-output` after the chosen shared package ships the glyph
+map and API. The flag defaults to `none`. Its opt-in spelling remains
+an owner decision. The CLI owns the flag, help, default, and applying the
+transform before writing plain text.
 
 Provenance: deferred feature (no former GH number). Roadmap priority: **Later**.
 
@@ -42,15 +45,16 @@ Provenance: deferred feature (no former GH number). Roadmap priority: **Later**.
 ```text
 repo: pdomain/pdomain-ocr-cli
 branch: master (docs reports added on docs/open-issue-reports)
-GitHub Issues: enabled, 0 open, 0 closed
+GitHub Issues at cutover: enabled, 0 open, 0 closed
 ```
 
 ## Evidence
 
 ### 1. Documented as not implemented
 
-`docs/usage/cli-usage.md` Future proposal and roadmap Deferred features
-describe the flag without argparse support.
+The [usage guide](../usage/cli-usage.md#future-proposal-output-normalization-not-implemented)
+and [roadmap](../roadmap.md#remaining-work) describe the proposal. The
+parser in `pdomain_ocr_cli/_cli_args.py` has no such flag.
 
 ### 2. Intent-map active bet
 
@@ -66,8 +70,10 @@ Normalization is deferred until shared upstream logic exists.
 
 ## Next steps
 
-1. Watch pdomain-book-tools for glyph map / normalize API.
-2. Then implement flag + tests + usage docs.
+1. Resolve the package and opt-in mode name listed on the roadmap.
+2. Verify the shared API against the locked dependency. Follow the
+   [implementation plan](../plans/2026-07-21-normalize-output.md) once the
+   upstream tests and locked import pass.
 
 ## What is NOT broken (to scope the fix)
 
@@ -75,6 +81,6 @@ Normalization is deferred until shared upstream logic exists.
 
 ## Resolution
 
-_Open._ When fixed: set frontmatter + Agent Index `Status: retired`, add the
-resolving commit here, move the README pointer to Resolved, and route
-retirement through `doc-retirer`.
+_Open._ Once resolved, record the fixing commit and route retirement
+through `doc-retirer`. Remove the open-index link and record the outcome in
+`docs/context/decisions.md`.

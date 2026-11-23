@@ -40,12 +40,15 @@ separators between asset entries cannot associate the source archive's digest
 with the wheel. The script preserves the caller's `TMPDIR` for uv.
 
 Windows PowerShell 5.1 needs TLS 1.2 before the first request. Its piped
-installer runs without a companion file and skips Unix file permissions.
-If uv is missing, the Windows script runs the uv bootstrap in a child
-PowerShell with process-scoped `-ExecutionPolicy Bypass`. The bootstrap can
-exit on failure without closing the caller's window. The user's saved
-execution policy stays in place. The shell installer checks that uv is on
-`PATH` after bootstrapping it.
+installer runs without a companion file. If uv is missing, the Windows
+script runs the uv bootstrap in a child PowerShell with process-scoped
+`-ExecutionPolicy Bypass`. A bootstrap failure leaves the caller window
+open and preserves saved policy settings.
+
+Both installers reuse an available uv installation. If uv is missing, they
+stage it privately and use that copy to install the CLI. They publish the
+staged binaries during setup completion. Windows checks the Visual C++
+runtime before publishing uv.
 
 The installers retry when uv reports `Request failed after N retries`. They
 wait 15 seconds before the second attempt and 45 seconds before the third.
@@ -91,8 +94,10 @@ the tested installer runs.
 ## Model cache and installer preferences
 
 The installers run `uv tool install --reinstall <wheel>` and default to
-Python 3.13. `PD_OCR_INSTALL_PYTHON` selects another
-supported version. Apple Silicon installs use a native shell when possible.
+Python 3.13. Set `PD_OCR_INSTALL_PYTHON` to choose another supported version.
+On Apple Silicon, a script file started under Rosetta relaunches under a
+native shell. A piped installer in a translated shell stops and asks for a
+native terminal.
 
 After uv installs the wheel, the installer locates the new launcher with
 `uv tool dir --bin`. It checks the launcher's help for `download-models`
@@ -208,11 +213,10 @@ uv tool install git+https://github.com/pdomain/pdomain-ocr-cli \
 The named index follows the same [package-source rule](#release-installation-and-integrity)
 as the installers. If uv rejects `--torch-backend`, run `uv self update`.
 
-Do not add `download.pytorch.org/whl/cuXXX` as an extra `--index`. That
-index also serves old copies of common packages such as `packaging` (24.1
-at most). Under `first-index`, uv then takes those packages from it alone,
-and the resolve fails because `pdomain-ops` needs `packaging>=26`.
-`--torch-backend` sends only PyTorch packages to the PyTorch index.
+Use `--torch-backend` to select the PyTorch index only for PyTorch packages.
+Adding a CUDA wheel index as a general `--index` lets it supply other
+packages under `first-index`. An [earlier install check](../context/current-state.md#historical-installer-checks)
+found that this selected a `packaging` version older than `pdomain-ops` required.
 
 ## GPU acceleration mechanics
 
@@ -226,9 +230,7 @@ To pick a build yourself, pass an explicit value such as
 `--torch-backend cu128` instead of `auto`; `uv tool install --help` lists
 the values your uv knows.
 
-Rough disk + memory budget for the NVIDIA path:
-
-- If you install the standalone CUDA Toolkit, allow roughly 2 to 4 GB
-  for the download and 5 to 12 GB on disk. The selected components affect size.
-- CUDA-enabled PyTorch wheels add roughly 1 to 3 GB.
-- Running OCR with layout detection can use a few GB of GPU memory.
+CUDA requires a compatible NVIDIA driver. The installers use CUDA-enabled
+PyTorch wheels and do not install the standalone CUDA Toolkit. Those wheels
+can add several gigabytes of disk use. GPU memory use varies with model and
+batch size.

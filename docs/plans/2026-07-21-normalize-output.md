@@ -16,7 +16,9 @@ Add a default-off output-normalization mode backed only by the stable shared API
 
 ## Architecture
 
-The plan first verifies the upstream contract. Argparse selects an enum-like mode, and the pipeline delegates `typographic` normalization to the library immediately before writing.
+The plan first verifies the upstream contract. Argparse selects the mode.
+The pipeline delegates normalization to the shared package before writing
+plain text. The steps use `typographic`, the spec's proposed spelling.
 
 ## Tech Stack
 
@@ -24,9 +26,9 @@ Python, argparse, pytest, pdomain-book-tools
 
 ## Global Constraints
 
-Never silently drop OCR words. Keep reusable logic in `pdomain-book-tools`.
-Run `AI=1 just ci` before committing. Docs, code and tests change together.
-GitHub runs no workflows for this repository, so every check here is local.
+Never silently drop OCR words. Keep glyph mapping in the shared package
+selected by the owner. Run `AI=1 just ci` locally before committing.
+The manual GitHub installer workflows test published releases.
 
 **Spec:** [normalize output design](../specs/2026-07-21-normalize-output-design.md)
 
@@ -34,35 +36,41 @@ GitHub runs no workflows for this repository, so every check here is local.
 
 ## Status
 
-Blocked. On 2026-11-13, `pdomain-book-tools` 0.31.0 still has no
-`text_normalize.py` and no `normalize_text`, so Task 1's gate fails and Task 2
-must not start. Quote and dash cleanup is a separate, already-shipped helper
-in `pdomain-book-contracts`. The roadmap recommends the glyph map follow it
-there. Do not start Task 2 against a private CLI map.
+Blocked on a shared glyph-normalization API and two owner choices.
+`pdomain-book-tools` 0.31.0 lacked the API on 2026-11-13, and the current
+lock uses 0.31.3 without it. Quote and dash cleanup already lives in
+`pdomain-book-contracts`, the roadmap's proposed glyph-map home. The
+[roadmap](../roadmap.md#owner-decisions-still-open) records the package
+and mode-name decisions. Task 2 starts after those choices and the upstream
+gate below.
 
 ## Task 1: Verify the upstream gate
 
 **Files:**
 
-- Inspect: `../pdomain-book-tools/pdomain_book_tools/text_normalize.py`
-- Inspect: `pyproject.toml`
+- Inspect the API and tests in the chosen upstream package.
+- Inspect `pyproject.toml` and `uv.lock` for the version that ships that API.
 
 - [ ] **Step 1: Confirm the shared symbol exists**
 
-Run: `rg -n '^def normalize_text\(' ../pdomain-book-tools/pdomain_book_tools/text_normalize.py`
-Expected: one public `normalize_text` definition. Stop without changing CLI code if the command has no match.
+Import the agreed public symbol under the CLI's locked `uv` environment.
+Confirm the lock selects a version with that symbol. A sibling checkout
+provides source and test evidence, while the locked import verifies what
+this CLI can use.
 
 - [ ] **Step 2: Confirm upstream contract tests pass**
 
-Run from `../pdomain-book-tools`: `uv run pytest -n auto -k 'normalize_text and idempotent'`
-Expected: `✅`. Stop if idempotence is not covered.
+Run the upstream package's tests named for the shared symbol. Confirm they
+cover idempotence and the agreed glyph-mapping rules. Keep Task 2 blocked
+until the test evidence and locked import both pass.
 
 ## Task 2: Add the mode with TDD
 
 **Files:**
 
-- Modify: `pdomain_ocr_cli/ocr_to_txt.py`
+- Modify: `pdomain_ocr_cli/_cli_args.py`
 - Modify: `pdomain_ocr_cli/_ocr/_pipeline.py`
+- Modify the page-processing call site in `pdomain_ocr_cli/_ocr/_page_processing.py`.
 - Modify: `tests/test_parse_args.py`
 - Modify: `tests/test_text_normalize.py`
 - Modify: `docs/usage/cli-usage.md`
@@ -93,11 +101,16 @@ Monkeypatch the imported upstream `normalize_text` to return `NORMALIZED`. Asser
 
 - [ ] **Step 4: Implement minimal delegation**
 
-Add argparse choices `("none", "typographic")`, default `"none"`. In `apply_text_normalizations`, call upstream `normalize_text(text)` only for `typographic`, after existing transforms.
+Add the agreed argparse choices, defaulting to `none`. Pass the selected mode
+to `apply_text_normalizations`. Call the upstream function only for the
+accepted opt-in value, after the existing transforms.
 
 - [ ] **Step 5: Test composition and idempotence**
 
-Add a string containing curly quotes, an em dash, and a mapped glyph. Assert both repeated application and reversed independent transform order produce the documented result.
+Test a string with curly quotes, an em dash, and a mapped glyph in the
+pipeline's documented order. Verify repeated application gives the same
+result. Check that unmapped glyphs pass through and the JSON sidecar retains
+the original OCR text.
 
 - [ ] **Step 6: Document and verify**
 
@@ -109,6 +122,6 @@ Expected: pytest passes and the CI command prints `PASS: ci`.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add pdomain_ocr_cli/ocr_to_txt.py pdomain_ocr_cli/_ocr/_pipeline.py tests/test_parse_args.py tests/test_text_normalize.py docs/usage/cli-usage.md
+git add pdomain_ocr_cli/_cli_args.py pdomain_ocr_cli/_ocr/_pipeline.py pdomain_ocr_cli/_ocr/_page_processing.py tests/test_parse_args.py tests/test_text_normalize.py docs/usage/cli-usage.md
 git commit -m "feat: add shared output normalization mode"
 ```

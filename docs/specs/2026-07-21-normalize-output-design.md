@@ -8,7 +8,8 @@ Kind: spec
 
 # Add output normalization only after the shared API stabilizes
 
-The CLI will expose normalization as a default-off enum after `pdomain-book-tools` ships a stable shared function.
+The CLI will expose a default-off normalization mode after the chosen shared
+package ships a stable API.
 
 ## Agent Index
 
@@ -33,9 +34,16 @@ does not offer the feature. The mode name is still an owner decision.
 
 ## Adopted design
 
-The upstream library owns glyph mappings and idempotent normalization. After that API ships, the CLI will add `--normalize-output {none,typographic}` with `none` as the default. Normalization runs after text assembly and existing opt-in quote/dash transforms, immediately before the atomic text write.
+The upstream library owns the glyph map and an idempotent transform.
+`--normalize-output {none,typographic}` remains the design's proposed syntax
+and `none` its default. The owner still needs to choose the package and the
+name of the opt-in mode.
 
-No CLI-only glyph map will be created. Until the upstream symbol and version exist, implementation remains blocked and the plan's first task is the explicit gate.
+Normalize plain text after assembly and after the existing opt-in quote and
+dash transforms. Keep the original OCR text in the JSON sidecar. The shared
+transform may expand a glyph, such as `ﬁ` to `fi`, and passes unmapped glyphs
+through. The plan checks the public API from the locked environment before
+the CLI uses it.
 
 ## Acceptance criteria
 

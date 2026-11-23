@@ -23,7 +23,7 @@ Reference implementation: `pdomain-book-tools/docs/conventions/lint-deviations.m
 ## Project-wide ruff `ignore`
 
 These rules are disabled repo-wide in `pyproject.toml` → `[tool.ruff.lint]`
-`ignore`. Each carries an inline rationale at the suppression point as well.
+`ignore`. The config comments explain why each rule is disabled.
 
 ### 1. `E501` — line-too-long
 
@@ -62,9 +62,8 @@ Common in CLI argument defaults and threshold comparisons.
 
 ### 8. `PLR0911` / `PLR0912` / `PLR0915` — function complexity
 
-`main()` orchestrates the full OCR pipeline and legitimately has high
-branch / return / statement counts. Splitting it further would scatter
-sequential pipeline logic without improving clarity.
+The ignore list allows the CLI's orchestration functions to keep related
+branches, returns, and statements together.
 
 ### 9. `PLC0415` — import-not-at-top-level
 
@@ -137,9 +136,11 @@ Private modules follow internal convention and need no docstrings.
 
 **Files:** `pdomain_ocr_cli/ocr_to_txt.py` (11 occurrences), `_ocr/_batch_run.py`
 (11), `_ocr/_ocr_startup.py` (8), `_ocr/_batch_plan.py` (3), `_ocr/_hf_models.py`
-(3), `_ocr/_pipeline.py` (1), `_startup_notices.py` (1), and `_updates/_update_check.py` (3).
+(3), `_ocr/_pipeline.py` (1), `_startup_notices.py` (1),
+`_terminal_uninstall.py` (2), `_updates/_update_check.py` (3), and
+`_updates/_self_update.py` (11).
 
-**Suppression form:** `# noqa: T201  # CLI output` inline.
+**Suppression form:** `# noqa: T201` on the CLI output call.
 
 **Justification.** `pdomain-ocr-cli` is a user-facing CLI. `print()` to stdout
 and `print(..., file=sys.stderr)` are the intended output mechanism.
@@ -149,10 +150,10 @@ that review still flags any *accidental* debug `print`.
 
 ### 18. `BLE001` — blind-except (ruff)
 
-**Files:** `pdomain_ocr_cli/_startup_notices.py` (lines 53, 61, 94, 115),
-`_updates/_update_check.py` (line 181), `ocr_to_txt.py` (`_download_models()`),
-`_ocr/_batch_run.py` (`run_batch_plan()`), and `_ocr/_artifacts.py`
-(lines 289, 299, 311).
+**Files:** `pdomain_ocr_cli/_startup_notices.py` (four sites in the CUDA
+probe and GPU notice), `_updates/_update_check.py` (background check),
+`ocr_to_txt.py` (`_download_models()`), `_ocr/_batch_run.py`
+(`run_batch_plan()`), and `_ocr/_artifacts.py` (three rollback handlers).
 
 **Suppression form:** `# noqa: BLE001` (sometimes `# noqa: BLE001 S110`)
 inline, each with a trailing rationale.
@@ -173,25 +174,25 @@ inline, each with a trailing rationale.
 
 ### 19. `S110` — try-except-pass (ruff)
 
-**Files:** `pdomain_ocr_cli/_startup_notices.py` (line 115). Paired with
-`BLE001`.
+**Files:** `pdomain_ocr_cli/_startup_notices.py` (`maybe_print_gpu_nudge()`).
+Paired with `BLE001`.
 
 **Justification.** The startup notice helper is a best-effort boundary. It
 must not interrupt OCR when the torch probe or a subprocess fails.
 
 ### 20. `S310` — suspicious-url-open (ruff)
 
-**Files:** `pdomain_ocr_cli/_updates/_update_check.py` (line 139).
+**Files:** `pdomain_ocr_cli/_updates/_update_check.py` (GitHub tags API) and
+`_updates/_self_update.py` (`_latest_release_tag()`, GitHub releases API).
 
 **Suppression form:** `# noqa: S310` inline on the `urlopen` call.
 
-**Justification.** `urllib.request.urlopen` is called only with a hardcoded
-`https://` GitHub tags API URL. There is no `file://` or
-attacker-controlled scheme risk.
+**Justification.** `urllib.request.urlopen` uses fixed HTTPS endpoints for
+GitHub tag and release metadata.
 
 ### 21. `S607` — start-process-with-partial-path (ruff)
 
-**Files:** `pdomain_ocr_cli/_startup_notices.py` (line 67).
+**Files:** `pdomain_ocr_cli/_startup_notices.py` (`should_nudge_gpu_install()`).
 
 **Suppression form:** `# noqa: S607` inline.
 
@@ -201,24 +202,29 @@ path would be wrong across distros. (`scripts/*.py` get this via
 per-file-ignores; this one site is in a library module so it is suppressed
 inline.)
 
-### 22. `ERA001` — commented-out-code (ruff)
+### 22. `S603` — subprocess-without-shell-equals-true (ruff)
 
-**Files:** `tests/test_update_check_bypass.py` (line 57).
+**Files:** `pdomain_ocr_cli/_updates/_self_update.py` (`_is_managed_install()`,
+two calls in `_launch_worker()`, and `_apply_release()`),
+`_updates/_update_stage.py` (`_run()`), and `_updates/_update_worker.py`
+(`_probe()` and `_prefetch()`).
 
-**Suppression form:** `# noqa: ERA001` inline.
+**Suppression form:** `# noqa: S603` on the subprocess call.
 
-**Justification.** The commented expression is a reference copy of the
-update-check gate kept beside the tests that exercise it.
+**Justification.** These calls pass argument lists to resolved executables.
+The update commands use the resolved uv tool or fixed worker commands.
+The staging helper runs the installer and uv against the private stage.
+The worker probes or prefetches through an absolute launcher it validated.
 
 ---
 
 ## Notes
 
-- No `# type: ignore[...]` suppressions remain. basedpyright-native
-  `# pyright: ignore[...]` comments carry named rules and inline rationales.
+- The source tree has no inline `# type: ignore` or `# pyright: ignore`
+  suppressions. The basedpyright baseline is empty.
 - `failOnWarnings` is enabled for basedpyright.
-- Every inline suppression carries a trailing rationale, and this file is the
-  consolidated catalogue.
+- This file is the consolidated catalogue. Some updater and uninstall
+  `T201` sites use a bare rule comment. The rationale is CLI output.
 - `tests/test_opencv_io_max_image_pixels.py` (lines 32, 38, 58) contains
   `# noqa: F401` text inside string-literal probe scripts that the tests run in
   a subprocess. Ruff does not lint string contents, so these are not active

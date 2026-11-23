@@ -21,11 +21,11 @@ detected regions feed `Page.reorganize_page()` as a hint, which:
   into the main reading flow — left-margin notes sort before the body,
   right-margin notes after. The words remain on the page.
 
-By default, `pdomain-ocr` uses
-[`PaddlePaddle/PP-DocLayout_plus-L`](https://huggingface.co/CT2534/PP-DocLayout_plus-L)
-via `pdomain-book-tools`. The Apache-2.0 model download is about 132 MB.
-The installers on `feat/ocr-cli-update` cache the default layout model along
-with the OCR models. An OCR run fetches any missing files.
+By default, `pdomain-ocr` uses the pinned
+[`CT2534/PP-DocLayout_plus-L` checkpoint](https://huggingface.co/CT2534/PP-DocLayout_plus-L)
+through `pdomain-book-tools`. The Apache-2.0 model download is about 132 MB.
+The installers cache the default layout model with the OCR models. An OCR
+run fetches files missing from its selected sources.
 [Installation and updates](installation-and-updates.md) explains the cache
 path and prefetch behavior.
 
@@ -34,10 +34,10 @@ detection. The only exception is `--extract-illustrations`, which still
 requires layout regions to discover crop boxes.
 
 The `pp-doclayout-plus-l` backend supports two mutually exclusive ways
-to choose custom weights. Pass `--local-layout-dir` with an existing
-directory to load the weights offline. Pass `--hf-layout-repo` with a
-Hugging Face repository ID to load its latest weights and opt in to
-trusting the remote checkpoint.
+to choose custom weights. Pass `--local-layout-dir` with an existing PP-DocLayout
+checkpoint directory to load its files without Hub access. OCR weight
+selection is separate. Pass `--hf-layout-repo` with a Hugging Face repository
+ID to fetch its latest weights and opt in to trusting the remote checkpoint.
 
 ## Flags
 
@@ -112,9 +112,9 @@ orientation's strongest box, a title, at 0.472. No test records that number.
 
 ## Performance notes
 
-- The layout detector loads once at startup (auto-detects CUDA / MPS /
-  CPU, mirroring the OCR predictor) and is reused for every page in the
-  batch.
+- When the run needs layout detection, the CLI loads one detector at startup
+  and reuses it across pages. PP-DocLayout uses CUDA or MPS when available
+  and falls back to CPU.
 - Per-page layout inference is reported on the processing line:
   `layout: N regions (M ms)`.
 - If a page returns `0 regions`, that's plausible for plain-text pages
@@ -123,9 +123,9 @@ orientation's strongest box, a title, at 0.472. No test records that number.
 
 ## Artifact lifecycle
 
-The CLI writes JSON sidecars, illustration crops, and the final `.txt` file
-through one transaction: exclusive temporary files, then promotion together.
-The text file is promoted last, after the successfully staged artifacts.
+The CLI stages JSON sidecars, illustration crops, and the final `.txt` file
+in exclusive temporary files. It promotes the staged files one at a time
+and writes the text file last.
 A crop source or encoding failure can warn and skip a crop while text still
 commits. Presence of `<image>.txt` does not guarantee every requested crop.
 If promotion fails, the transaction
@@ -174,8 +174,9 @@ words.
 ## Evidence
 
 - Code: `pdomain_ocr_cli/_ocr/_pipeline.py` (`upright_layout_source`),
-  `pdomain_ocr_cli/ocr_to_txt.py` (single-image rotation, layout and crop
-  calls), `pdomain_ocr_cli/_ocr/_artifacts.py` (`PageOutputTransaction`).
+  `pdomain_ocr_cli/_ocr/_runtime.py` (single-image OCR fallback),
+  `pdomain_ocr_cli/_ocr/_page_processing.py` (layout and crops), and
+  `pdomain_ocr_cli/_ocr/_artifacts.py` (`PageOutputTransaction`).
 - Tests: `tests/test_upright_layout.py`
   (`test_rotated_page_layout_and_crops_use_upright_image`,
   `test_unrotated_page_keeps_on_disk_layout_and_crops`,
