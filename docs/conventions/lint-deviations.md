@@ -208,40 +208,6 @@ inline.)
 **Justification.** The commented expression is a reference copy of the
 update-check gate kept beside the tests that exercise it.
 
-### 23. `TRY301` — raise-within-try (ruff)
-
-**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (decode loop in `_run_ocr()`).
-
-**Suppression form:** `# noqa: TRY301` inline.
-
-**Justification.** The explicit `ValueError` and unexpected OpenCV failures
-share the outer per-image decode handler. Moving the raise to a helper would
-split that single error-reporting path.
-
-### 24. `B010` — set-attr-with-constant (ruff)
-
-**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (`_run_doctr_batch_single_image_compat()`).
-
-**Suppression form:** `# noqa: B010` inline.
-
-**Justification.** The page protocol has no rotation field, so `setattr`
-attaches the OCR rotation angle to the page for the layout step without
-widening the protocol.
-
----
-
-## Inline `# pyright: ignore` suppressions
-
-### 25. `reportAttributeAccessIssue` — basedpyright
-
-**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (`_pick_device()` and `_run_doctr_batch()`).
-
-**Suppression form:** `# pyright: ignore[reportAttributeAccessIssue]` inline.
-
-**Justification.** Both modules are loaded dynamically with
-`importlib.import_module`. As a result, basedpyright cannot resolve their attributes.
-The surrounding casts establish the callable types used downstream.
-
 ---
 
 ## Notes

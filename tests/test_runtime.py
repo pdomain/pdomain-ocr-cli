@@ -1,16 +1,22 @@
 from __future__ import annotations
 
+import sys
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 
-from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli import _cli_args, _hf_models, _runtime
 from pdomain_ocr_cli._runtime import (
     BatchRuntimeError,
     DefaultRuntimeSession,
     run_batch_checked,
     validate_batch_result_count,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_run_batch_checked_converts_runner_exception() -> None:
@@ -51,32 +57,127 @@ def test_default_runtime_session_runs_checked_batch() -> None:
     assert [page.text for page in result] == ["A", "B"]
 
 
-def test_create_runtime_session_loads_predictor_device_and_runner(monkeypatch, tmp_path) -> None:
+def test_create_runtime_session_loads_predictor_device_and_runner(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     predictor = object()
     det_path = tmp_path / "det.pt"
     reco_path = tmp_path / "reco.pt"
+    load_predictor = Mock(return_value=predictor)
+    image = object()
+    page = SimpleNamespace(text="OK")
+    runner = Mock(return_value=[page])
+    modules = {
+        "pdomain_ops.gpu.device": SimpleNamespace(pick_device=lambda: "cuda"),
+        "pdomain_ops.gpu.doctr_batch": SimpleNamespace(run_doctr_batch=runner),
+    }
 
-    monkeypatch.setattr(ocr_to_txt, "_load_predictor", lambda det, reco: predictor)
-    monkeypatch.setattr(ocr_to_txt, "_pick_device", lambda: "cpu")
+    monkeypatch.setattr(_runtime, "load_predictor", load_predictor)
+    monkeypatch.setattr(_runtime.importlib, "import_module", modules.__getitem__)
 
-    def runner(images, *, predictor, device, build_smaller=None, source_identifiers=None):
-        return [SimpleNamespace(text="OK")]
+    session = _runtime.create_runtime_session(det_path, reco_path)
 
-    monkeypatch.setattr(ocr_to_txt, "_run_doctr_batch", runner)
-
-    session = ocr_to_txt._create_runtime_session(det_path, reco_path)
-
+    load_predictor.assert_called_once_with(det_path, reco_path)
     assert session.predictor is predictor
-    assert session.device == "cpu"
-    pages = session.run_batch([object()], source_identifiers=["page.png"])
-    assert pages[0].text == "OK"
+    assert session.device == "cuda"
+    assert session.run_batch([image], source_identifiers=["page.png"]) == [page]
+    runner.assert_called_once_with(
+        [image],
+        predictor=predictor,
+        device="cuda",
+        build_smaller=None,
+        source_identifiers=["page.png"],
+    )
 
 
 def test_create_runtime_session_rejects_none_predictor(monkeypatch, tmp_path) -> None:
-    monkeypatch.setattr(ocr_to_txt, "_load_predictor", lambda det, reco: None)
+    monkeypatch.setattr(_runtime, "load_predictor", lambda det, reco: None)
 
     with pytest.raises(RuntimeError, match="failed to load models"):
-        ocr_to_txt._create_runtime_session(tmp_path / "det.pt", tmp_path / "reco.pt")
+        _runtime.create_runtime_session(tmp_path / "det.pt", tmp_path / "reco.pt")
+
+
+def test_doctr_batch_falls_back_when_book_tools_has_no_batch_ocr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = SimpleNamespace(text="OCR")
+    single_image = Mock(return_value=(SimpleNamespace(pages=[page]), 90))
+    batch = Mock(side_effect=AttributeError("Document has no from_images_ocr_via_doctr"))
+    modules = {
+        "pdomain_ops.gpu.doctr_batch": SimpleNamespace(run_doctr_batch=batch),
+        "pdomain_book_tools.ocr.document": SimpleNamespace(
+            Document=SimpleNamespace(from_image_ocr_via_doctr=single_image)
+        ),
+    }
+    monkeypatch.setattr(_runtime.importlib, "import_module", modules.__getitem__)
+
+    pages = _runtime.run_doctr_batch(
+        ["image"], predictor="predictor", device="cpu", source_identifiers=["page.png"]
+    )
+
+    single_image.assert_called_once_with(
+        "image", predictor="predictor", source_identifier="page.png"
+    )
+    assert pages == [page]
+    assert page.ocr_rotation_degrees == 90
+
+
+def test_doctr_batch_propagates_unrelated_attribute_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    error = AttributeError("predictor has no metadata")
+    modules = {
+        "pdomain_ops.gpu.doctr_batch": SimpleNamespace(run_doctr_batch=Mock(side_effect=error))
+    }
+    monkeypatch.setattr(_runtime.importlib, "import_module", modules.__getitem__)
+
+    with pytest.raises(AttributeError, match="predictor has no metadata") as exc_info:
+        _runtime.run_doctr_batch(["image"], predictor="predictor", device="cpu")
+
+    assert exc_info.value is error
+
+
+def test_load_layout_detector_passes_configured_options(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pdomain-ocr",
+            "--layout-model",
+            "pp-doclayout-plus-l",
+            "--layout-confidence",
+            "0.7",
+            "--layout-checkpoint",
+            "owner/model",
+            "page.png",
+        ],
+    )
+    args = _cli_args.coerce_cli_args(_cli_args.parse_args())
+    detector = object()
+    get_detector = Mock(return_value=detector)
+    quiet = Mock()
+    modules = {"pdomain_book_tools.layout": SimpleNamespace(get_detector=get_detector)}
+    monkeypatch.setattr(_hf_models, "silence_transformers_load_chatter", quiet)
+    monkeypatch.setattr(_runtime.importlib, "import_module", modules.__getitem__)
+
+    assert _runtime.load_layout_detector(args, "mps") is detector
+    quiet.assert_called_once_with()
+    get_detector.assert_called_once_with(
+        "pp-doclayout-plus-l", device="mps", confidence=0.7, checkpoint_path="owner/model"
+    )
+
+
+def test_load_illustration_deps_selects_only_crop_regions(monkeypatch: pytest.MonkeyPatch) -> None:
+    encoder = SimpleNamespace(imencode=Mock())
+    regions = SimpleNamespace(figure=object(), decoration=object(), table=object(), text=object())
+    modules = {
+        "cv2": encoder,
+        "pdomain_book_tools.layout.types": SimpleNamespace(RegionType=regions),
+    }
+    monkeypatch.setattr(_runtime.importlib, "import_module", modules.__getitem__)
+
+    loaded_encoder, crop_regions = _runtime.load_illustration_deps()
+
+    assert loaded_encoder is encoder
+    assert crop_regions == {regions.figure, regions.decoration, regions.table}
 
 
 def test_doctr_batch_single_image_compat_uses_default_identifiers(monkeypatch) -> None:
@@ -92,12 +193,12 @@ def test_doctr_batch_single_image_compat_uses_default_identifiers(monkeypatch) -
             return (SimpleNamespace(pages=[page]), 0)
 
     monkeypatch.setattr(
-        ocr_to_txt.importlib,
+        _runtime.importlib,
         "import_module",
         lambda name: SimpleNamespace(Document=FakeDocument),
     )
 
-    result = ocr_to_txt._run_doctr_batch_single_image_compat(
+    result = _runtime.run_doctr_batch_single_image_compat(
         ["img-a", "img-b"],
         predictor="predictor",
         source_identifiers=None,
@@ -118,12 +219,12 @@ def test_doctr_batch_single_image_compat_handles_empty_page_docs(monkeypatch) ->
             return (SimpleNamespace(pages=[page]), 0)
 
     monkeypatch.setattr(
-        ocr_to_txt.importlib,
+        _runtime.importlib,
         "import_module",
         lambda name: SimpleNamespace(Document=FakeDocument),
     )
 
-    result = ocr_to_txt._run_doctr_batch_single_image_compat(
+    result = _runtime.run_doctr_batch_single_image_compat(
         ["img-a", "img-b"],
         predictor="predictor",
         source_identifiers=["page.png", "empty.png"],
@@ -134,7 +235,7 @@ def test_doctr_batch_single_image_compat_handles_empty_page_docs(monkeypatch) ->
 
 def test_doctr_batch_single_image_compat_rejects_identifier_mismatch() -> None:
     with pytest.raises(ValueError, match="source_identifiers length"):
-        ocr_to_txt._run_doctr_batch_single_image_compat(
+        _runtime.run_doctr_batch_single_image_compat(
             ["img-a", "img-b"],
             predictor="predictor",
             source_identifiers=["only-one.png"],
@@ -159,12 +260,12 @@ def test_doctr_batch_single_image_compat_unpacks_0_17_tuple_return(monkeypatch) 
             return (SimpleNamespace(pages=[page]), 90)
 
     monkeypatch.setattr(
-        ocr_to_txt.importlib,
+        _runtime.importlib,
         "import_module",
         lambda name: SimpleNamespace(Document=FakeDocument),
     )
 
-    result = ocr_to_txt._run_doctr_batch_single_image_compat(
+    result = _runtime.run_doctr_batch_single_image_compat(
         ["img-a", "img-b"],
         predictor="predictor",
         source_identifiers=None,

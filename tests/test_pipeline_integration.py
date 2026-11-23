@@ -9,7 +9,7 @@ output for a fixed input image, so we can assert on actual recognized
 tokens rather than a coarse "ran without crashing" smoke test.
 
 The slow tests share a single session-scoped predictor. The CLI's
-``_load_predictor`` seam is monkeypatched per test to hand back that
+``load_predictor`` seam is monkeypatched per test to hand back that
 cached predictor, so ``main()`` runs in-process without reloading the
 ~150 MB OCR model for each case. Each test still drives ``main()``
 through its full argparse / argv path so flag handling, exit codes, and
@@ -27,7 +27,7 @@ from types import SimpleNamespace
 import pytest
 from pdomain_book_tools.ocr.page import Page
 
-from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli import _runtime, ocr_to_txt
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 TITLE_IMAGE = FIXTURES_DIR / "title_page_001.png"
@@ -62,7 +62,7 @@ def shared_predictor():
     """Build the fine-tuned DocTR predictor exactly once per pytest session.
 
     Uses the same code path ``main()`` takes — ``resolve_ocr_models`` to
-    fetch the pinned weights, then ``_load_predictor`` to instantiate the
+    fetch the pinned weights, then ``load_predictor`` to instantiate the
     detection+recognition pair. Subsequent slow tests reuse this object
     via monkeypatch instead of re-downloading or re-initialising.
     """
@@ -75,7 +75,7 @@ def shared_predictor():
         recognition=None,
     )
     det_path, reco_path = ocr_to_txt.resolve_ocr_models(args)
-    return ocr_to_txt._load_predictor(det_path, reco_path)
+    return _runtime.load_predictor(det_path, reco_path)
 
 
 def _normalize_for_match(text: str) -> str:
@@ -99,12 +99,12 @@ def _invoke_main(
     """Run ``ocr_to_txt.main()`` in-process with the shared predictor.
 
     Returns the ``SystemExit`` code (0 if ``main()`` returned normally).
-    Replaces ``_load_predictor`` so the session-scoped predictor is
+    Replaces ``load_predictor`` so the session-scoped predictor is
     reused — every other code path (argparse, layout resolution, the
     per-image loop, exit-code logic) runs unmocked, exactly as in a
     real ``pdomain-ocr`` invocation.
     """
-    monkeypatch.setattr(ocr_to_txt, "_load_predictor", lambda det, reco: shared_predictor)
+    monkeypatch.setattr(_runtime, "load_predictor", lambda det, reco: shared_predictor)
     argv = [
         "pdomain-ocr",
         "--no-update-check",
@@ -134,7 +134,7 @@ def _invoke_main_default_layout(
     *extra_args: str,
 ) -> int:
     """Run ``ocr_to_txt.main()`` without forcing ``--layout-model none``."""
-    monkeypatch.setattr(ocr_to_txt, "_load_predictor", lambda det, reco: shared_predictor)
+    monkeypatch.setattr(_runtime, "load_predictor", lambda det, reco: shared_predictor)
     argv = [
         "pdomain-ocr",
         "--no-update-check",

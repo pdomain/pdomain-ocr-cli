@@ -57,7 +57,7 @@ from typing import TYPE_CHECKING, override
 
 import pytest
 
-from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli._runtime import load_predictor
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -438,6 +438,6 @@ def test_cli_does_not_override_upstream_torch_load(monkeypatch: pytest.MonkeyPat
     monkeypatch.setitem(sys.modules, "pdomain_book_tools.ocr.doctr_support", fake_module)
 
     det, reco = Path("det.pt"), Path("reco.pt")
-    _ = ocr_to_txt._load_predictor(det, reco)  # pyright: ignore[reportPrivateUsage]  # the wrapper is the unit under test
+    _ = load_predictor(det, reco)
 
     assert calls == [((det, reco), {})]

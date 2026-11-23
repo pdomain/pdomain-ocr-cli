@@ -30,11 +30,14 @@ batches, tracks progress, and reports errors and exit status.
    diagnostic, and warning behavior.
 3. `BatchPlan` expands inputs into page jobs and planned artifact paths before
    model startup.
-4. `RuntimeSession` owns the predictor, device, and batch runner. It normalizes
-   backend exceptions and validates result counts.
-5. `_page_processing` applies layout and reorganization to one OCR result,
+4. `_runtime` adapts DocTR and the layout backend. `RuntimeSession` owns the
+   predictor, device, and batch runner. It normalizes backend exceptions and
+   validates result counts.
+5. `_image_decode` checks and decodes individual images. The run loop builds
+   each batch and defers images that would exceed its pixel budget.
+6. `_page_processing` applies layout and reorganization to one OCR result,
    normalizes its text, and prepares the requested artifacts.
-6. `PageOutputTransaction` stages JSON, illustration crops, and the final
+7. `PageOutputTransaction` stages JSON, illustration crops, and the final
    text file, then promotes the text file last. A failed promotion rolls
    those files back.
 

@@ -75,7 +75,6 @@ import os
 import shutil as _shutil
 import subprocess as _subprocess
 import sys
-import warnings
 from collections import deque
 from contextlib import ExitStack
 from importlib.metadata import PackageNotFoundError
@@ -85,20 +84,13 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 # cv2 reads OPENCV_IO_MAX_IMAGE_PIXELS at import time. Set it before any
 # import that can pull cv2 in, and keep a caller's own override.
-from pdomain_ocr_cli._image_limits import (
-    MAX_IMAGE_PIXELS,
-    ImageLimitError,
-    exceeds_chunk_budget,
-    read_capped,
-    validate_byte_size,
-    validate_pixel_count,
-)
+from pdomain_ocr_cli._image_limits import MAX_IMAGE_PIXELS
 
 os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"] = os.environ.get(
     "OPENCV_IO_MAX_IMAGE_PIXELS", str(MAX_IMAGE_PIXELS)
 )
 
-from pdomain_ocr_cli import _cli_args, _hf_models, _startup_notices
+from pdomain_ocr_cli import _cli_args, _hf_models, _runtime, _startup_notices
 from pdomain_ocr_cli._artifacts import find_stale_outputs
 from pdomain_ocr_cli._batch_plan import (
     BatchPlanError,
@@ -114,7 +106,6 @@ from pdomain_ocr_cli._hf_models import (
     reco_source_descriptor,
     resolve_layout_source,
     resolve_ocr_models,
-    silence_transformers_load_chatter,
 )
 from pdomain_ocr_cli._model_security import model_security_warnings
 from pdomain_ocr_cli._page_processing import process_page
@@ -124,11 +115,7 @@ from pdomain_ocr_cli._pipeline import (
     validate_extract_illustrations,
 )
 from pdomain_ocr_cli._policy import build_run_policy
-from pdomain_ocr_cli._runtime import (
-    BatchRuntimeError,
-    DefaultRuntimeSession,
-    RuntimeSession,
-)
+from pdomain_ocr_cli._runtime import BatchRuntimeError
 from pdomain_ocr_cli._update_check import VERSION as _VERSION
 from pdomain_ocr_cli._update_check import check_for_update as _check_for_update
 
@@ -141,59 +128,21 @@ DEFAULT_MODEL_REVISION = _cli_args.DEFAULT_MODEL_REVISION
 parse_args = _cli_args.parse_args
 shutil = _shutil
 subprocess = _subprocess
+_create_runtime_session = _runtime.create_runtime_session
+_detect_torch_device = _runtime.detect_torch_device
+_load_illustration_deps = _runtime.load_illustration_deps
+_load_layout_detector = _runtime.load_layout_detector
+_load_validate_word_preservation = _runtime.load_validate_word_preservation
 
 if TYPE_CHECKING:
     import threading
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
 
     from pdomain_ocr_cli._batch_plan import PageJob
-    from pdomain_ocr_cli._cli_args import CliArgs
-    from pdomain_ocr_cli._page_processing import (
-        ImageEncoder,
-        LayoutDetector,
-        OcrPage,
-        ValidateWordPreservation,
-    )
 
 
 class _FormatsModuleLike(Protocol):
     is_image_file: Callable[[Path], bool]
-
-
-class _DoctrSupportModuleLike(Protocol):
-    get_finetuned_torch_doctr_predictor: Callable[[Path, Path], object]
-
-
-class _LayoutModuleLike(Protocol):
-    get_detector: Callable[..., LayoutDetector]
-
-
-class _ReorganizeUtilsModuleLike(Protocol):
-    validate_word_preservation: ValidateWordPreservation
-
-
-class _RegionTypeLike(Protocol):
-    figure: object
-    decoration: object
-    table: object
-
-
-class _LayoutTypesModuleLike(Protocol):
-    RegionType: _RegionTypeLike
-
-
-class _DocumentModuleLike(Protocol):
-    Document: object
-
-
-class _SingleImageDocResultLike(Protocol):
-    """Minimal surface of the Document returned by from_image_ocr_via_doctr."""
-
-    pages: Sequence[OcrPage]
-
-
-class _DocumentClassLike(Protocol):
-    from_image_ocr_via_doctr: Callable[..., tuple[_SingleImageDocResultLike, int]]
 
 
 def _load_is_image_file() -> Callable[[Path], bool]:
@@ -205,186 +154,6 @@ def _load_is_image_file() -> Callable[[Path], bool]:
 
 
 _IS_IMAGE_FILE = _load_is_image_file()
-
-
-def _detect_torch_device() -> str:
-    """Pick the best available torch device for the layout model."""
-    try:
-        import torch
-    except ImportError:
-        return "cpu"
-
-    cuda = getattr(torch, "cuda", None)
-    cuda_is_available = getattr(cuda, "is_available", None)
-    if callable(cuda_is_available) and cast("Callable[[], bool]", cuda_is_available)():
-        return "cuda"
-
-    backends = getattr(torch, "backends", None)
-    mps = getattr(backends, "mps", None)
-    mps_is_available = getattr(mps, "is_available", None)
-    if callable(mps_is_available) and cast("Callable[[], bool]", mps_is_available)():
-        return "mps"
-    return "cpu"
-
-
-# ---------------------------------------------------------------------------
-# Lazy-import indirection — the only purpose of these tiny wrappers is to
-# give tests a single attribute to ``monkeypatch`` so ``main()`` can run end
-# to end without loading torch / DocTR / pdomain_book_tools / cv2.
-# ---------------------------------------------------------------------------
-
-
-def _load_predictor(det_path: Path, reco_path: Path) -> object:
-    """Import doctr support and build the fine-tuned predictor."""
-    module = cast(
-        "_DoctrSupportModuleLike",
-        cast("object", importlib.import_module("pdomain_book_tools.ocr.doctr_support")),
-    )
-    return module.get_finetuned_torch_doctr_predictor(det_path, reco_path)
-
-
-def _load_layout_detector(args: CliArgs, device: str) -> LayoutDetector:
-    """Import the layout module and instantiate the configured detector."""
-    _ = silence_transformers_load_chatter()
-    module = cast(
-        "_LayoutModuleLike", cast("object", importlib.import_module("pdomain_book_tools.layout"))
-    )
-
-    return module.get_detector(
-        args.layout_model,
-        device=device,
-        confidence=args.layout_confidence,
-        checkpoint_path=args.layout_checkpoint,
-    )
-
-
-def _load_validate_word_preservation() -> ValidateWordPreservation:
-    """Return the ``validate_word_preservation`` reorganize-checker."""
-    module = cast(
-        "_ReorganizeUtilsModuleLike",
-        cast("object", importlib.import_module("pdomain_book_tools.ocr.reorganize_page_utils")),
-    )
-    return module.validate_word_preservation
-
-
-def _load_illustration_deps() -> tuple[ImageEncoder, set[object]]:
-    """Return ``(cv2_module, crop_types_set)`` used during illustration cropping."""
-    cv2_module = cast("ImageEncoder", cast("object", importlib.import_module("cv2")))
-    types_module = cast(
-        "_LayoutTypesModuleLike",
-        cast("object", importlib.import_module("pdomain_book_tools.layout.types")),
-    )
-    region_type = types_module.RegionType
-    figure = region_type.figure
-    decoration = region_type.decoration
-    table = region_type.table
-    return cv2_module, {figure, decoration, table}
-
-
-def _pick_device() -> str:
-    """Return the hardware device string via ``pdomain_ops.gpu.device.pick_device``."""
-    module = cast(
-        "object",
-        importlib.import_module("pdomain_ops.gpu.device"),
-    )
-    fn = cast("Callable[[], str]", module.pick_device)  # pyright: ignore[reportAttributeAccessIssue]  # module loaded via importlib; attrs not visible to type checker
-    return fn()
-
-
-def _run_doctr_batch(
-    images: list[object],
-    *,
-    predictor: object,
-    device: str,
-    build_smaller: Callable[[int, int], object] | None = None,
-    source_identifiers: list[str] | None = None,
-) -> list[OcrPage | None]:
-    """Delegate to ``pdomain_ops.gpu.doctr_batch.run_doctr_batch``.
-
-    This thin wrapper is the monkeypatch seam for unit tests: tests replace
-    ``_run_doctr_batch`` without needing to touch the ops library.
-    """
-    module = cast(
-        "object",
-        importlib.import_module("pdomain_ops.gpu.doctr_batch"),
-    )
-    fn = cast(
-        "Callable[..., list[OcrPage | None]]",
-        module.run_doctr_batch,  # pyright: ignore[reportAttributeAccessIssue]  # module loaded via importlib; attrs not visible to type checker
-    )
-    try:
-        return fn(
-            images,
-            predictor=predictor,
-            device=device,
-            build_smaller=build_smaller,
-            source_identifiers=source_identifiers,
-        )
-    except AttributeError as exc:
-        if "from_images_ocr_via_doctr" not in str(exc):
-            raise
-        return _run_doctr_batch_single_image_compat(
-            images,
-            predictor=predictor,
-            source_identifiers=source_identifiers,
-        )
-
-
-def _run_doctr_batch_single_image_compat(
-    images: Sequence[object],
-    *,
-    predictor: object,
-    source_identifiers: Sequence[str] | None,
-) -> list[OcrPage | None]:
-    """Single-image fallback path when the batch OCR entry point is unavailable.
-
-    Uses per-image ``Document.from_image_ocr_via_doctr``. book-tools 0.17+ returns
-    ``(document, rotation_degrees)``. The angle is stored on the page as
-    ``ocr_rotation_degrees`` so layout and crops use the same upright image.
-    """
-    if source_identifiers is None:
-        identifiers = [str(i) for i in range(len(images))]
-    else:
-        identifiers = list(source_identifiers)
-        if len(identifiers) != len(images):
-            raise ValueError(
-                f"source_identifiers length ({len(identifiers)}) must match images length ({len(images)})"
-            )
-
-    module = cast(
-        "_DocumentModuleLike",
-        cast("object", importlib.import_module("pdomain_book_tools.ocr.document")),
-    )
-    document = cast(
-        "_DocumentClassLike",
-        module.Document,
-    )
-    from_image = document.from_image_ocr_via_doctr
-
-    pages: list[OcrPage | None] = []
-    for image, source_identifier in zip(images, identifiers, strict=True):
-        doc_result, rotation = from_image(
-            image,
-            source_identifier=source_identifier,
-            predictor=predictor,
-        )
-        doc_pages = doc_result.pages
-        page = doc_pages[0] if doc_pages else None
-        if page is not None:
-            setattr(page, "ocr_rotation_degrees", rotation)  # noqa: B010  # protocol has no rotation field; keep the OCR angle for layout
-        pages.append(page)
-    return pages
-
-
-def _create_runtime_session(det_path: Path, reco_path: Path) -> RuntimeSession[OcrPage]:
-    predictor = _load_predictor(det_path, reco_path)
-    if predictor is None:
-        raise RuntimeError("failed to load models.")
-    return DefaultRuntimeSession(
-        predictor=predictor,
-        device=_pick_device(),
-        runner=_run_doctr_batch,
-    )
 
 
 def _start_update_check_thread(disabled: bool) -> threading.Thread | None:
@@ -646,12 +415,8 @@ def _run_ocr() -> None:
 
             traceback.print_exc(file=sys.stderr)
 
-    # cv2 and numpy ship with python-doctr. Import them once here, lazily,
-    # so module import does not pull the imaging stack, and do not
-    # re-import them on every chunk.
-    import cv2
-    import numpy as np
-    from PIL import Image, UnidentifiedImageError
+    # Load the imaging stack only when an OCR run reaches batch processing.
+    from pdomain_ocr_cli._image_decode import decode_image
 
     outer_break = False
     jobs = batch_plan.jobs
@@ -663,10 +428,7 @@ def _run_ocr() -> None:
     while pending and not outer_break:
         batch_number += 1
 
-        # Decode each image in the chunk individually so that a corrupt image
-        # is caught here — as a per-image error — rather than inside
-        # ``_run_doctr_batch`` where it would abort the entire chunk.
-
+        # Decode each image separately so a corrupt file cannot abort the OCR batch.
         survivor_jobs: list[PageJob] = []
         survivor_arrays: list[object] = []
         survivor_ids: list[str] = []
@@ -677,56 +439,7 @@ def _run_ocr() -> None:
             slots -= 1
             img_path = job.image_path
             try:
-                # Reject oversized inputs before decode: byte size from stat,
-                # then pixel count from the Pillow header. Pillow's
-                # decompression-bomb warning is suppressed only for this open.
-                # Its hard error is reported as the same per-file limit.
-                validate_byte_size(img_path, img_path.stat().st_size)
-                dimensions: tuple[int, int] | None
-                try:
-                    with warnings.catch_warnings():
-                        warnings.simplefilter("ignore", Image.DecompressionBombWarning)
-                        with Image.open(img_path) as header:
-                            dimensions = header.size
-                except Image.DecompressionBombError as exc:
-                    raise ImageLimitError(
-                        f"{img_path}: decoded image exceeds the {MAX_IMAGE_PIXELS}-pixel limit "
-                        + f"(Pillow decompression-bomb guard: {exc})"
-                    ) from exc
-                except UnidentifiedImageError:
-                    # Pillow does not recognize the format. cv2 may still
-                    # decode it; the decoded array is checked below.
-                    dimensions = None
-                if dimensions is not None:
-                    validate_pixel_count(img_path, dimensions)
-                    if exceeds_chunk_budget(survivor_pixels, dimensions):
-                        pending.appendleft(job)
-                        break
-                # The file can grow between the stat above and this read.
-                raw = read_capped(img_path)
-                try:
-                    arr = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
-                except cv2.error as exc:
-                    # cv2 raises, rather than returning None, when the image
-                    # exceeds OPENCV_IO_MAX_IMAGE_PIXELS. Name the path and
-                    # this CLI's limit. Any other cv2.error stays as-is.
-                    if "CV_IO_MAX_IMAGE_PIXELS" not in str(exc):
-                        raise
-                    raise ImageLimitError(
-                        f"{img_path}: decoded image exceeds the {MAX_IMAGE_PIXELS}-pixel limit "
-                        + f"(OpenCV decoder cap: {exc})"
-                    ) from exc
-                if arr is None:
-                    raise ValueError(  # noqa: TRY301  # raise inside try is intentional: outer except unifies all decode failures
-                        "cv2.imdecode returned None -- image bytes are not a valid image format"
-                    )
-                if dimensions is None:
-                    height, width, _channels = cast("tuple[int, int, int]", arr.shape)
-                    dimensions = (width, height)
-                    validate_pixel_count(img_path, dimensions)
-                    if exceeds_chunk_budget(survivor_pixels, dimensions):
-                        pending.appendleft(job)
-                        break
+                decoded = decode_image(img_path, survivor_pixels)
             except Exception as e:  # noqa: BLE001  # per-image decode error: catch all, report, continue
                 # Print the "Processing X ..." prefix here (for decode failures)
                 # so that each failed image's output stays on its own terminated
@@ -737,10 +450,13 @@ def _run_ocr() -> None:
                 _record_error(img_path, e)
                 errors += 1
                 continue
+            if decoded is None:
+                pending.appendleft(job)
+                break
             survivor_jobs.append(job)
-            survivor_arrays.append(arr)
+            survivor_arrays.append(decoded.array)
             survivor_ids.append(img_path.name)
-            survivor_pixels += dimensions[0] * dimensions[1]
+            survivor_pixels += decoded.pixels
 
         if not survivor_arrays:
             # Every image in this chunk failed at decode; skip the batch call.

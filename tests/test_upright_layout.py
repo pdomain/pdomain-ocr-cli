@@ -14,7 +14,7 @@ import pytest
 from _fakes import FakeArray, FakePage
 from PIL import Image
 
-from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli import _runtime, ocr_to_txt
 from pdomain_ocr_cli._runtime import DefaultRuntimeSession
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -291,12 +291,12 @@ def test_single_image_compat_keeps_rotation_degrees(monkeypatch: pytest.MonkeyPa
             return SimpleNamespace(pages=[page]), 90
 
     monkeypatch.setattr(
-        ocr_to_txt.importlib,
+        _runtime.importlib,
         "import_module",
         lambda _name: SimpleNamespace(Document=_Document),
     )
 
-    result = ocr_to_txt._run_doctr_batch_single_image_compat(
+    result = _runtime.run_doctr_batch_single_image_compat(
         ["img-a"],
         predictor="predictor",
         source_identifiers=["rotated_page.png"],
