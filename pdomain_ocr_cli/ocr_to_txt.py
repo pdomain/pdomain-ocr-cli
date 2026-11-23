@@ -71,16 +71,13 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import math
 import os
 import shutil as _shutil
 import subprocess as _subprocess
 import sys
 import warnings
 from collections import deque
-from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _installed_version
 from pathlib import Path
@@ -101,24 +98,16 @@ os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"] = os.environ.get(
     "OPENCV_IO_MAX_IMAGE_PIXELS", str(MAX_IMAGE_PIXELS)
 )
 
-from pdomain_ocr_cli import _startup_notices
-from pdomain_ocr_cli._artifacts import (
-    PageOutputTransaction,
-    find_stale_outputs,
-    recover_stale_outputs,
-)
+from pdomain_ocr_cli import _cli_args, _hf_models, _startup_notices
+from pdomain_ocr_cli._artifacts import find_stale_outputs
 from pdomain_ocr_cli._batch_plan import (
     BatchPlanError,
     build_batch_plan,
-    positive_int,
 )
 from pdomain_ocr_cli._batch_plan import (
     collect_images as _collect_images,
 )
 from pdomain_ocr_cli._hf_models import (
-    DEFAULT_DET_FILENAME,
-    DEFAULT_HF_REPO,
-    DEFAULT_RECO_FILENAME,
     det_source_descriptor,
     prefetch_default_models,
     prefetch_layout_files,
@@ -128,18 +117,11 @@ from pdomain_ocr_cli._hf_models import (
     silence_transformers_load_chatter,
 )
 from pdomain_ocr_cli._model_security import model_security_warnings
+from pdomain_ocr_cli._page_processing import process_page
 from pdomain_ocr_cli._pipeline import (
-    apply_text_normalizations,
     clear_layout_debug_env,
-    diagnostic_output_paths,
-    format_drops_warning,
-    format_noise_drop_warning,
-    illustration_crop_path,
-    iter_crop_regions,
     setup_layout_debug_env,
-    upright_layout_source,
     validate_extract_illustrations,
-    write_diagnostic_snapshots,
 )
 from pdomain_ocr_cli._policy import build_run_policy
 from pdomain_ocr_cli._runtime import (
@@ -150,94 +132,28 @@ from pdomain_ocr_cli._runtime import (
 from pdomain_ocr_cli._update_check import VERSION as _VERSION
 from pdomain_ocr_cli._update_check import check_for_update as _check_for_update
 
-# Compatibility patch points for existing GPU-nudge tests and downstream users.
+# Existing imports and patch points for installers, tests, and downstream callers.
+DEFAULT_DET_FILENAME = _hf_models.DEFAULT_DET_FILENAME
+DEFAULT_HF_REPO = _hf_models.DEFAULT_HF_REPO
+DEFAULT_RECO_FILENAME = _hf_models.DEFAULT_RECO_FILENAME
+DEFAULT_LAYOUT_MODEL = _cli_args.DEFAULT_LAYOUT_MODEL
+DEFAULT_MODEL_REVISION = _cli_args.DEFAULT_MODEL_REVISION
+parse_args = _cli_args.parse_args
 shutil = _shutil
 subprocess = _subprocess
 
 if TYPE_CHECKING:
     import threading
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from pdomain_ocr_cli._batch_plan import PageJob
-
-
-@dataclass
-class _CliArgs:
-    detection: str | None
-    recognition: str | None
-    hf_repo: str
-    model_version: str | None
-    det_filename: str
-    reco_filename: str
-    output_dir: str | None
-    save_json: bool
-    no_reorg: bool
-    save_reorganize_diagnostics: bool
-    validate_reorg: bool
-    experimental_drop_layout_words: bool
-    recursive: bool
-    straight_quotes: bool
-    em_dash_to_double_hyphen: bool
-    extract_illustrations: bool
-    no_illustration_placeholders: bool
-    layout_debug: bool
-    layout_debug_dir: str | None
-    layout_model: str
-    layout_checkpoint: str | None
-    layout_confidence: float
-    no_update_check: bool
-    batch_pages: int
-    inputs: list[str]
-
-
-class _RegionLike(Protocol):
-    L: int
-    R: int
-    T: int
-    B: int
-    type: object
-    confidence: float
-
-
-class _PageLayoutLike(Protocol):
-    regions: Sequence[_RegionLike]
-    inference_ms: int | float
-
-
-class _LayoutDetectorLike(Protocol):
-    def detect(self, source: Path | object) -> _PageLayoutLike: ...
-
-
-class _PageLike(Protocol):
-    text: str | None
-    words: Sequence[object]
-    diagnostic_pure_ocr: object
-    diagnostic_post_noise_removal: object
-
-    def reorganize_page(
-        self,
-        *,
-        layout: _PageLayoutLike | None = ...,
-        drop_layout_words: bool = ...,
-        emit_illustration_placeholders: bool = ...,
-    ) -> None: ...
-
-
-class _Cv2ImageLike(Protocol):
-    size: int
-
-    def __getitem__(self, key: tuple[slice, slice]) -> _Cv2ImageLike: ...
-
-
-class _BytesConvertible(Protocol):
-    def __bytes__(self) -> bytes: ...
-
-
-class _Cv2Like(Protocol):
-    def imencode(self, ext: str, image: _Cv2ImageLike) -> tuple[bool, _BytesConvertible]: ...
-
-
-_ValidateWordPreservation = Callable[[list[object], list[object]], list[str]]
+    from pdomain_ocr_cli._cli_args import CliArgs
+    from pdomain_ocr_cli._page_processing import (
+        ImageEncoder,
+        LayoutDetector,
+        OcrPage,
+        ValidateWordPreservation,
+    )
 
 
 class _FormatsModuleLike(Protocol):
@@ -249,11 +165,11 @@ class _DoctrSupportModuleLike(Protocol):
 
 
 class _LayoutModuleLike(Protocol):
-    get_detector: Callable[..., _LayoutDetectorLike]
+    get_detector: Callable[..., LayoutDetector]
 
 
 class _ReorganizeUtilsModuleLike(Protocol):
-    validate_word_preservation: _ValidateWordPreservation
+    validate_word_preservation: ValidateWordPreservation
 
 
 class _RegionTypeLike(Protocol):
@@ -273,49 +189,11 @@ class _DocumentModuleLike(Protocol):
 class _SingleImageDocResultLike(Protocol):
     """Minimal surface of the Document returned by from_image_ocr_via_doctr."""
 
-    pages: Sequence[_PageLike]
+    pages: Sequence[OcrPage]
 
 
 class _DocumentClassLike(Protocol):
     from_image_ocr_via_doctr: Callable[..., tuple[_SingleImageDocResultLike, int]]
-
-
-class _SinglePageDoc:
-    """Minimal document wrapper around a single ``Page``.
-
-    Provides the same ``to_json_file`` surface as ``Document`` so the
-    per-page JSON-sidecar write path can remain unchanged after the
-    migration to batch OCR.  The emitted JSON has the same envelope shape
-    as ``Document.to_dict()`` / ``Document.to_json_file()``.
-    """
-
-    _page: object
-    _source_identifier: str
-    _source_path: Path | None
-
-    def __init__(
-        self, page: object, *, source_identifier: str = "", source_path: Path | None = None
-    ) -> None:
-        self._page = page
-        self._source_identifier = source_identifier
-        self._source_path = source_path
-
-    def to_json_file(self, file_path: str | Path) -> None:
-        """Write a document-envelope JSON identical to ``Document.to_json_file``."""
-        import json as _json
-
-        def _empty_dict() -> dict[str, object]:
-            return {}
-
-        page_dict = cast("Callable[[], object]", getattr(self._page, "to_dict", _empty_dict))()
-        envelope = {
-            "source_lib": "pdomain_book_tools",
-            "source_identifier": self._source_identifier,
-            "source_path": str(self._source_path) if self._source_path is not None else None,
-            "pages": [page_dict],
-        }
-        with Path(file_path).open("w", encoding="utf-8") as f:
-            _json.dump(envelope, f, ensure_ascii=False, indent=2)
 
 
 def _load_is_image_file() -> Callable[[Path], bool]:
@@ -327,36 +205,6 @@ def _load_is_image_file() -> Callable[[Path], bool]:
 
 
 _IS_IMAGE_FILE = _load_is_image_file()
-
-
-def _coerce_cli_args(args: argparse.Namespace) -> _CliArgs:
-    return _CliArgs(
-        detection=cast("str | None", args.detection),
-        recognition=cast("str | None", args.recognition),
-        hf_repo=cast("str", args.hf_repo),
-        model_version=cast("str | None", args.model_version),
-        det_filename=cast("str", args.det_filename),
-        reco_filename=cast("str", args.reco_filename),
-        output_dir=cast("str | None", args.output_dir),
-        save_json=cast("bool", args.save_json),
-        no_reorg=cast("bool", args.no_reorg),
-        save_reorganize_diagnostics=cast("bool", args.save_reorganize_diagnostics),
-        validate_reorg=cast("bool", args.validate_reorg),
-        experimental_drop_layout_words=cast("bool", args.experimental_drop_layout_words),
-        recursive=cast("bool", args.recursive),
-        straight_quotes=cast("bool", args.straight_quotes),
-        em_dash_to_double_hyphen=cast("bool", args.em_dash_to_double_hyphen),
-        extract_illustrations=cast("bool", args.extract_illustrations),
-        no_illustration_placeholders=cast("bool", args.no_illustration_placeholders),
-        layout_debug=cast("bool", args.layout_debug),
-        layout_debug_dir=cast("str | None", args.layout_debug_dir),
-        layout_model=cast("str", args.layout_model),
-        layout_checkpoint=cast("str | None", args.layout_checkpoint),
-        layout_confidence=cast("float", args.layout_confidence),
-        no_update_check=cast("bool", args.no_update_check),
-        batch_pages=cast("int", args.batch_pages),
-        inputs=cast("list[str]", args.inputs),
-    )
 
 
 def _detect_torch_device() -> str:
@@ -395,7 +243,7 @@ def _load_predictor(det_path: Path, reco_path: Path) -> object:
     return module.get_finetuned_torch_doctr_predictor(det_path, reco_path)
 
 
-def _load_layout_detector(args: _CliArgs, device: str) -> _LayoutDetectorLike:
+def _load_layout_detector(args: CliArgs, device: str) -> LayoutDetector:
     """Import the layout module and instantiate the configured detector."""
     _ = silence_transformers_load_chatter()
     module = cast(
@@ -410,7 +258,7 @@ def _load_layout_detector(args: _CliArgs, device: str) -> _LayoutDetectorLike:
     )
 
 
-def _load_validate_word_preservation() -> _ValidateWordPreservation:
+def _load_validate_word_preservation() -> ValidateWordPreservation:
     """Return the ``validate_word_preservation`` reorganize-checker."""
     module = cast(
         "_ReorganizeUtilsModuleLike",
@@ -419,9 +267,9 @@ def _load_validate_word_preservation() -> _ValidateWordPreservation:
     return module.validate_word_preservation
 
 
-def _load_illustration_deps() -> tuple[_Cv2Like, set[object]]:
+def _load_illustration_deps() -> tuple[ImageEncoder, set[object]]:
     """Return ``(cv2_module, crop_types_set)`` used during illustration cropping."""
-    cv2_module = cast("_Cv2Like", cast("object", importlib.import_module("cv2")))
+    cv2_module = cast("ImageEncoder", cast("object", importlib.import_module("cv2")))
     types_module = cast(
         "_LayoutTypesModuleLike",
         cast("object", importlib.import_module("pdomain_book_tools.layout.types")),
@@ -450,7 +298,7 @@ def _run_doctr_batch(
     device: str,
     build_smaller: Callable[[int, int], object] | None = None,
     source_identifiers: list[str] | None = None,
-) -> list[_PageLike | None]:
+) -> list[OcrPage | None]:
     """Delegate to ``pdomain_ops.gpu.doctr_batch.run_doctr_batch``.
 
     This thin wrapper is the monkeypatch seam for unit tests: tests replace
@@ -461,7 +309,7 @@ def _run_doctr_batch(
         importlib.import_module("pdomain_ops.gpu.doctr_batch"),
     )
     fn = cast(
-        "Callable[..., list[_PageLike | None]]",
+        "Callable[..., list[OcrPage | None]]",
         module.run_doctr_batch,  # pyright: ignore[reportAttributeAccessIssue]  # module loaded via importlib; attrs not visible to type checker
     )
     try:
@@ -487,7 +335,7 @@ def _run_doctr_batch_single_image_compat(
     *,
     predictor: object,
     source_identifiers: Sequence[str] | None,
-) -> list[_PageLike | None]:
+) -> list[OcrPage | None]:
     """Single-image fallback path when the batch OCR entry point is unavailable.
 
     Uses per-image ``Document.from_image_ocr_via_doctr``. book-tools 0.17+ returns
@@ -513,7 +361,7 @@ def _run_doctr_batch_single_image_compat(
     )
     from_image = document.from_image_ocr_via_doctr
 
-    pages: list[_PageLike | None] = []
+    pages: list[OcrPage | None] = []
     for image, source_identifier in zip(images, identifiers, strict=True):
         doc_result, rotation = from_image(
             image,
@@ -528,7 +376,7 @@ def _run_doctr_batch_single_image_compat(
     return pages
 
 
-def _create_runtime_session(det_path: Path, reco_path: Path) -> RuntimeSession[_PageLike]:
+def _create_runtime_session(det_path: Path, reco_path: Path) -> RuntimeSession[OcrPage]:
     predictor = _load_predictor(det_path, reco_path)
     if predictor is None:
         raise RuntimeError("failed to load models.")
@@ -587,287 +435,6 @@ def _maybe_print_gpu_nudge() -> None:
     bullet-proof against unexpected errors (it never raises).
     """
     _startup_notices.maybe_print_gpu_nudge(should_nudge=_should_nudge_gpu_install)
-
-
-def _confidence_threshold(s: str) -> float:
-    """Argparse type for --layout-confidence: finite float in [0.0, 1.0].
-
-    Plain ``type=float`` happily accepts ``nan``, ``inf``, ``-inf``,
-    negatives, and values >1. ``nan`` silently disables the crop
-    filter (every ``x < nan`` is False, so every region passes);
-    ``inf`` / out-of-range values silently produce zero crops. Reject
-    these at the CLI boundary with a clear message rather than letting
-    them propagate into the layout backend. (B21)
-    """
-    try:
-        v = float(s)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            f"--layout-confidence must be a finite number in [0, 1]; got {s!r}"
-        ) from exc
-    if not math.isfinite(v) or not 0.0 <= v <= 1.0:
-        raise argparse.ArgumentTypeError(
-            f"--layout-confidence must be a finite number in [0, 1]; got {s!r}"
-        )
-    return v
-
-
-def _positive_batch_pages(s: str) -> int:
-    try:
-        return positive_int(s)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(str(exc)) from exc
-
-
-# The commit behind the Hugging Face tag v0.7. A tag can be moved; a commit cannot.
-DEFAULT_MODEL_REVISION = "8b7f9b31d55015d16febaa99ae1d42960904028c"
-DEFAULT_LAYOUT_MODEL = "pp-doclayout-plus-l"
-
-
-def parse_args() -> argparse.Namespace:
-    """Parse and return the CLI arguments for ``pdomain-ocr``."""
-    p = argparse.ArgumentParser(
-        usage="%(prog)s [options] IMAGE_OR_DIR [IMAGE_OR_DIR ...]",
-        description="Convert scanned page images to text using OCR.",
-        add_help=False,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=(
-            "Maintenance commands:\n"
-            "  pdomain-ocr download-models  Cache the default OCR and layout models.\n"
-            "  pdomain-ocr update --check   Check for a CLI update.\n"
-            "  pdomain-ocr update           Install an update on supported installations.\n"
-            "  pdomain-ocr uninstall        Remove a uv tool install on macOS or Linux."
-        ),
-    )
-
-    input_output = p.add_argument_group("Inputs and outputs")
-    _ = input_output.add_argument(
-        "inputs",
-        nargs="+",
-        metavar="IMAGE_OR_DIR",
-        help="One or more image files or directories to process.",
-    )
-    _ = input_output.add_argument(
-        "--recursive",
-        "-r",
-        action="store_true",
-        default=False,
-        help="Process images in subdirectories too.",
-    )
-    _ = input_output.add_argument(
-        "-R", dest="recursive", action="store_true", default=False, help=argparse.SUPPRESS
-    )
-    _ = input_output.add_argument(
-        "--output-dir",
-        "-o",
-        metavar="DIR",
-        default=None,
-        help="Write output to DIR. By default, write alongside each image.",
-    )
-    _ = input_output.add_argument(
-        "--save-json",
-        action="store_true",
-        default=False,
-        help="Save reorganized OCR as JSON alongside the text. With --no-reorg, save raw OCR.",
-    )
-    _ = input_output.add_argument(
-        "--extract-illustrations",
-        action="store_true",
-        default=False,
-        help=(
-            "Save figure, decoration, and table crops as i_<stem>_<n>.jpg. Requires a layout model."
-        ),
-    )
-
-    normalization = p.add_argument_group("Text normalization")
-    _ = normalization.add_argument(
-        "--straight-quotes",
-        action="store_true",
-        default=False,
-        help="Convert curly quotes to straight ASCII quotes in the text output.",
-    )
-    _ = normalization.add_argument(
-        "-sq", dest="straight_quotes", action="store_true", default=False, help=argparse.SUPPRESS
-    )
-    _ = normalization.add_argument(
-        "--em-dash-to-double-hyphen",
-        action="store_true",
-        default=False,
-        help="Convert em dashes to double hyphens (--) in the text output.",
-    )
-    _ = normalization.add_argument(
-        "-ed",
-        dest="em_dash_to_double_hyphen",
-        action="store_true",
-        default=False,
-        help=argparse.SUPPRESS,
-    )
-
-    models = p.add_argument_group("OCR models and batching")
-    _ = models.add_argument(
-        "--hf-repo",
-        metavar="REPO_ID",
-        default=DEFAULT_HF_REPO,
-        help=f"Hugging Face repo to download models from (default: {DEFAULT_HF_REPO}).",
-    )
-    _ = models.add_argument(
-        "--model-version",
-        metavar="REVISION",
-        default=DEFAULT_MODEL_REVISION,
-        help=(
-            "Revision for the default Hugging Face repo or the one set by --hf-repo. "
-            f"Defaults to commit {DEFAULT_MODEL_REVISION}."
-        ),
-    )
-    _ = models.add_argument(
-        "--det-filename",
-        metavar="PATH",
-        default=DEFAULT_DET_FILENAME,
-        help=f"Detection model file in the Hugging Face repo (default: {DEFAULT_DET_FILENAME}).",
-    )
-    _ = models.add_argument(
-        "--reco-filename",
-        metavar="PATH",
-        default=DEFAULT_RECO_FILENAME,
-        help=f"Recognition model file in the Hugging Face repo (default: {DEFAULT_RECO_FILENAME}).",
-    )
-    _ = models.add_argument(
-        "--detection",
-        metavar="PT_FILE",
-        default=None,
-        help="Use a local detection model. Requires --recognition.",
-    )
-    _ = models.add_argument(
-        "-d", dest="detection", metavar="PT_FILE", default=None, help=argparse.SUPPRESS
-    )
-    _ = models.add_argument(
-        "--recognition",
-        metavar="PT_FILE",
-        default=None,
-        help="Use a local recognition model. Requires --detection.",
-    )
-    _ = models.add_argument(
-        "-g", dest="recognition", metavar="PT_FILE", default=None, help=argparse.SUPPRESS
-    )
-    _ = models.add_argument(
-        "--batch-pages",
-        type=_positive_batch_pages,
-        default=4,
-        metavar="N",
-        help=(
-            "Pages per OCR batch, at least 1 (default: 4). Lower values reduce peak GPU memory use."
-        ),
-    )
-
-    layout = p.add_argument_group("Page layout and reading order")
-    _ = layout.add_argument(
-        "--layout-model",
-        default=DEFAULT_LAYOUT_MODEL,
-        choices=["none", "contour", DEFAULT_LAYOUT_MODEL],
-        help=(
-            f"Layout detector (default: {DEFAULT_LAYOUT_MODEL}). "
-            "Choose none to skip layout detection."
-        ),
-    )
-    _ = layout.add_argument(
-        "--layout-checkpoint",
-        default=None,
-        metavar="PATH_OR_REPO",
-        help="Use a custom PP-DocLayout checkpoint from a local path or Hugging Face repo.",
-    )
-    _ = layout.add_argument(
-        "--layout-confidence",
-        type=_confidence_threshold,
-        default=0.5,
-        metavar="THRESHOLD",
-        help="Minimum layout detection confidence, from 0 to 1 (default: 0.5).",
-    )
-    _ = layout.add_argument(
-        "--no-reorg",
-        action="store_true",
-        default=False,
-        help=(
-            "Keep the OCR engine's reading order and skip page reorganization. "
-            "Layout detection runs only when --extract-illustrations needs it."
-        ),
-    )
-    _ = layout.add_argument(
-        "--no-illustration-placeholders",
-        action="store_true",
-        default=False,
-        help=(
-            "Omit empty illustration placeholders during reorganization. "
-            "Caption text stays in the output."
-        ),
-    )
-
-    diagnostics = p.add_argument_group("Diagnostics and experiments")
-    _ = diagnostics.add_argument(
-        "--validate-reorg",
-        action="store_true",
-        default=False,
-        help="Warn if reorganization drops OCR words. Output is still written.",
-    )
-    _ = diagnostics.add_argument(
-        "--save-reorganize-diagnostics",
-        action="store_true",
-        default=False,
-        help=(
-            "Save pure-OCR and post-noise-removal snapshots as JSON and text. "
-            "Requires --save-json and reorganization."
-        ),
-    )
-    _ = diagnostics.add_argument(
-        "--save-pre-reorg-json",
-        dest="save_reorganize_diagnostics",
-        action="store_true",
-        default=False,
-        help=argparse.SUPPRESS,
-    )
-    _ = diagnostics.add_argument(
-        "--layout-debug",
-        action="store_true",
-        default=False,
-        help="Write layout debug reports. Requires a layout model and reorganization.",
-    )
-    _ = diagnostics.add_argument(
-        "--layout-debug-dir",
-        metavar="DIR",
-        default=None,
-        help="Write --layout-debug reports to DIR. Defaults to each image's output directory.",
-    )
-    _ = diagnostics.add_argument(
-        "--experimental-drop-layout-words",
-        action="store_true",
-        default=False,
-        help=(
-            "Experimental. Allow reorganization to discard OCR words inside figures. "
-            "By default, those words are preserved."
-        ),
-    )
-    _ = diagnostics.add_argument(
-        "--edl",
-        dest="experimental_drop_layout_words",
-        action="store_true",
-        default=False,
-        help=argparse.SUPPRESS,
-    )
-
-    general = p.add_argument_group("General")
-    _ = general.add_argument("-h", "--help", action="help", help="Show this help and exit.")
-    _ = general.add_argument(
-        "--version",
-        action="version",
-        version=f"%(prog)s {_VERSION}",
-        help="Show the installed version and exit.",
-    )
-    _ = general.add_argument(
-        "--no-update-check",
-        action="store_true",
-        default=False,
-        help="Skip automatic update checks for this run. Also set by PD_OCR_NO_UPDATE_CHECK=1.",
-    )
-    return p.parse_args()
 
 
 def collect_images(inputs: list[str], recursive: bool) -> list[Path]:
@@ -953,7 +520,7 @@ def main() -> None:
 
 def _run_ocr() -> None:
     raw_args = parse_args()
-    args = _coerce_cli_args(raw_args)
+    args = _cli_args.coerce_cli_args(raw_args)
 
     validate_extract_illustrations(args)
     policy = build_run_policy(args)
@@ -1046,10 +613,7 @@ def _run_ocr() -> None:
     else:
         print("Layout detection disabled (--layout-model none).")  # noqa: T201  # CLI output
 
-    cv2_module: _Cv2Like | None = None
-    crop_types: set[object] = set()
-    if args.extract_illustrations:
-        cv2_module, crop_types = _load_illustration_deps()
+    illustration_deps = _load_illustration_deps() if args.extract_illustrations else None
 
     validate_word_preservation = (
         _load_validate_word_preservation() if policy.validate_reorg else None
@@ -1197,27 +761,11 @@ def _run_ocr() -> None:
         for job, page, source_arr in zip(survivor_jobs, chunk_pages, survivor_arrays, strict=True):
             img_path = job.image_path
             print(f"Processing {img_path} ...", end=" ", flush=True)  # noqa: T201  # CLI output
-            debug_file = None
-            dest_dir = job.dest_dir
-            out_path = job.txt_path
-            json_path = job.json_path
-            transaction: PageOutputTransaction | None = None
-            committed = False
-
             try:
-                # ``dest_dir.mkdir`` operates on a user-supplied path (``-o`` or
-                # a mirror under it); keep it inside the per-image ``try`` so a
-                # filesystem failure (e.g. ``-o`` is a regular file, or a
-                # mirror collides with an existing file) is recorded as one
-                # per-image error rather than aborting the whole batch. (B14)
-                dest_dir.mkdir(parents=True, exist_ok=True)
-
-                # ``setup_layout_debug_env`` calls ``mkdir`` on a user-supplied
-                # path; keep it inside the per-image ``try`` so an unwritable
-                # ``--layout-debug-dir`` is recorded as one per-image error
-                # rather than aborting the whole batch.
+                # Directory creation and debug setup failures belong to this page.
+                job.dest_dir.mkdir(parents=True, exist_ok=True)
                 debug_file = (
-                    setup_layout_debug_env(args, dest_dir, img_path.stem)
+                    setup_layout_debug_env(args, job.dest_dir, img_path.stem)
                     if policy.layout_debug_announced
                     else None
                 )
@@ -1232,156 +780,20 @@ def _run_ocr() -> None:
                     errors += 1
                     continue
 
-                page_layout = None
-                layout_source: Path | object = img_path
-                if layout_detector is not None:
-                    layout_source = upright_layout_source(
-                        img_path,
-                        source_arr,
-                        page_image=getattr(page, "cv2_numpy_page_image", None),
-                        rotation_degrees=getattr(page, "ocr_rotation_degrees", None),
-                    )
-                    page_layout = layout_detector.detect(layout_source)
-                    print(  # noqa: T201  # CLI output
-                        f"  layout: {len(page_layout.regions)} regions ({page_layout.inference_ms} ms)",
-                        flush=True,
-                    )
-
-                # Snapshot pre-reorg word list when --validate-reorg is on. The
-                # diagnostic-export bundle is written from the library's own
-                # post-reorganize ``page.diagnostic_pure_ocr`` /
-                # ``diagnostic_post_noise_removal`` snapshots, so we no longer
-                # need a manual pre-reorg JSON dump here.
-                reorganize_page = page.reorganize_page
-                pre_reorg_words: list[object] = []
-                if policy.validate_reorg:
-                    pre_reorg_words = list(page.words)
-
-                if policy.do_reorg:
-                    if page_layout is not None:
-                        reorganize_page(
-                            layout=page_layout,
-                            drop_layout_words=policy.drop_layout_words,
-                            emit_illustration_placeholders=policy.emit_illustration_placeholders,
-                        )
-                    else:
-                        reorganize_page(
-                            drop_layout_words=policy.drop_layout_words,
-                            emit_illustration_placeholders=policy.emit_illustration_placeholders,
-                        )
-
-                    # Always-on noise-drop warning. The library populates
-                    # ``diagnostic_noise_dropped_*`` regardless of whether the
-                    # snapshot ``Page`` clones were captured, so this fires
-                    # even when capture_diagnostics=False is wired through in
-                    # the future.
-                    dropped_raw = getattr(page, "diagnostic_noise_dropped_words", None)
-                    dropped = list(cast("Sequence[object]", dropped_raw)) if dropped_raw else []
-                    if dropped:
-                        for line in format_noise_drop_warning(
-                            dropped,
-                            img_path.name,
-                            diagnostic_flag_name="--save-json --save-reorganize-diagnostics",
-                        ):
-                            print(line, file=sys.stderr)  # noqa: T201  # CLI output
-
-                    if validate_word_preservation is not None:
-                        drops = validate_word_preservation(pre_reorg_words, list(page.words))
-                        for line in format_drops_warning(drops, img_path.name):
-                            print(line, file=sys.stderr)  # noqa: T201  # CLI output
-
-                text = apply_text_normalizations(
-                    page.text,
-                    straight_quotes=args.straight_quotes,
-                    em_dash_to_double_hyphen=args.em_dash_to_double_hyphen,
+                extra_paths = process_page(
+                    job,
+                    page,
+                    source_arr,
+                    args=args,
+                    policy=policy,
+                    layout_detector=layout_detector,
+                    validate_word_preservation=validate_word_preservation,
+                    illustration_deps=illustration_deps,
+                    debug_file=debug_file,
+                    stale_outputs=stale_outputs,
                 )
-                if not text:
-                    print(f"WARNING: empty text result for {img_path}", file=sys.stderr)  # noqa: T201  # CLI output
 
-                # The canonical ``.txt`` is promoted last. JSON, illustration
-                # crops, and the text file are staged into one transaction and
-                # promoted together. If any promotion fails, the transaction
-                # removes every new file it already promoted and restores every
-                # file it backed up. Diagnostic snapshots and the layout-debug
-                # report stay best-effort artifacts outside the transaction.
-                extra_paths: list[str] = []
-                transaction = PageOutputTransaction()
-                if args.save_json:
-                    # ``_SinglePageDoc.to_json_file`` writes a document-envelope
-                    # JSON (same shape as Document.to_json_file) so downstream
-                    # consumers see an identical format. Staged now, promoted
-                    # with the rest of the page by ``commit()``.
-                    doc = _SinglePageDoc(
-                        page, source_identifier=img_path.name, source_path=img_path
-                    )
-                    transaction.add_via_writer(json_path, doc.to_json_file)
-                    extra_paths.append(str(json_path))
-                if policy.want_diagnostic_export:
-                    diag_paths = diagnostic_output_paths(json_path, out_path)
-                    written, notes = write_diagnostic_snapshots(
-                        page,
-                        pure_ocr_json=diag_paths["pure_ocr_json"],
-                        pure_ocr_txt=diag_paths["pure_ocr_txt"],
-                        post_noise_json=diag_paths["post_noise_json"],
-                        post_noise_txt=diag_paths["post_noise_txt"],
-                    )
-                    for note in notes:
-                        print(f"WARNING: {img_path.name}: {note}", file=sys.stderr)  # noqa: T201  # CLI output
-                    extra_paths.extend(str(p) for p in written)
-                # Only advertise the layout-debug artifact when reorganize_page
-                # actually ran — that is the codepath in pdomain-book-tools that
-                # writes the report. With ``--no-reorg`` (or any other reason
-                # ``do_reorg`` is False) the file never materialises, so the
-                # success line must not point at it. (B9)
-                if policy.layout_debug_announced and debug_file is not None:
-                    extra_paths.append(f"layout-debug: {debug_file}")
-
-                if (
-                    args.extract_illustrations
-                    and page_layout is not None
-                    and cv2_module is not None
-                ):
-                    source_img = cast(
-                        "_Cv2ImageLike", source_arr if layout_source is img_path else layout_source
-                    )
-                    for crop_pair in iter_crop_regions(
-                        page_layout.regions,
-                        args.layout_confidence,
-                        crop_types,
-                    ):
-                        crop_idx, raw_region = cast("tuple[int, object]", crop_pair)
-                        region = cast("_RegionLike", raw_region)
-                        crop = source_img[
-                            max(0, region.T) : max(0, region.B),
-                            max(0, region.L) : max(0, region.R),
-                        ]
-                        if crop.size == 0:
-                            continue
-                        crop_path = illustration_crop_path(dest_dir, img_path.stem, crop_idx)
-                        ok, encoded = cv2_module.imencode(".jpg", crop)
-                        if not ok:
-                            print(  # noqa: T201  # CLI output
-                                f"WARNING: cv2.imencode failed for {crop_path}",
-                                file=sys.stderr,
-                            )
-                            continue
-                        transaction.add_bytes(crop_path, bytes(encoded))
-                        extra_paths.append(str(crop_path))
-
-                # Text is staged last so it is promoted last. A failure
-                # promoting any earlier sidecar rolls the whole transaction
-                # back and leaves no orphan ``.txt``.
-                transaction.add_text(out_path, text)
-                for destination in transaction.destinations:
-                    for note in recover_stale_outputs(
-                        destination, stale_outputs.pop(destination, [])
-                    ):
-                        print(f"WARNING: {note}", file=sys.stderr)  # noqa: T201  # CLI output
-                transaction.commit()
-                committed = True
-                for warning in transaction.cleanup_warnings:
-                    print(f"WARNING: {warning}", file=sys.stderr)  # noqa: T201  # CLI output
-
+                out_path = job.txt_path
                 tag = " (no-reorg)" if args.no_reorg else ""
                 if extra_paths:
                     print(f"-> {out_path}, {', '.join(extra_paths)}{tag}")  # noqa: T201  # CLI output
@@ -1415,8 +827,6 @@ def _run_ocr() -> None:
                 _record_error(img_path, e)
                 errors += 1
             finally:
-                if transaction is not None and not committed:
-                    transaction.abort()
                 clear_layout_debug_env()
 
     if _update_thread is not None:

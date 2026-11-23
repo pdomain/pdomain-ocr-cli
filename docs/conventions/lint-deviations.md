@@ -135,8 +135,8 @@ Private modules follow internal convention and need no docstrings.
 
 ### 17. `T201` — print-found (ruff)
 
-**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (40 occurrences), `_batch_plan.py`
-(3), `_hf_models.py` (2), `_pipeline.py` (1), `_startup_notices.py` (1), and
+**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (36 occurrences), `_batch_plan.py`
+(3), `_hf_models.py` (3), `_pipeline.py` (1), `_startup_notices.py` (1), and
 `_update_check.py` (3).
 
 **Suppression form:** `# noqa: T201  # CLI output` inline.
@@ -150,8 +150,8 @@ that review still flags any *accidental* debug `print`.
 ### 18. `BLE001` — blind-except (ruff)
 
 **Files:** `pdomain_ocr_cli/_startup_notices.py` (lines 53, 61, 94, 115),
-`_update_check.py` (line 181), `ocr_to_txt.py` (lines 930, 944, 1094,
-1347), and `_artifacts.py` (lines 289, 299, 311).
+`_update_check.py` (line 181), `ocr_to_txt.py` (`_download_models()` and
+`_run_ocr()`), and `_artifacts.py` (lines 289, 299, 311).
 
 **Suppression form:** `# noqa: BLE001` (sometimes `# noqa: BLE001 S110`)
 inline, each with a trailing rationale.
@@ -163,12 +163,11 @@ inline, each with a trailing rationale.
   nudge," so OCR still starts. The catch is `BaseException` and silent.
 - The update-check is best-effort; any network/parse failure is safe to
   swallow. It reports the failure only when `PD_OCR_DEBUG` is set.
-- Model-file resolution in `main()` normalizes every OCR and layout resolver
-  failure to one CLI stderr message and exit code 1.
+- Model downloads and resolution report failures on stderr and exit with code 1.
 - Artifact rollback in `_artifacts.py` collects each cleanup error so a
   rollback failure never masks the original write failure.
-- The per-image decode and processing handlers in `main()` catch all errors,
-  report them, and continue the batch rather than aborting on one bad scan.
+- The per-image handlers in `_run_ocr()` report decode and processing errors
+  and continue the batch after a bad scan.
 
 ### 19. `S110` — try-except-pass (ruff)
 
@@ -211,7 +210,7 @@ update-check gate kept beside the tests that exercise it.
 
 ### 23. `TRY301` — raise-within-try (ruff)
 
-**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (line 1084).
+**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (decode loop in `_run_ocr()`).
 
 **Suppression form:** `# noqa: TRY301` inline.
 
@@ -221,7 +220,7 @@ split that single error-reporting path.
 
 ### 24. `B010` — set-attr-with-constant (ruff)
 
-**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (line 520).
+**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (`_run_doctr_batch_single_image_compat()`).
 
 **Suppression form:** `# noqa: B010` inline.
 
@@ -235,23 +234,13 @@ widening the protocol.
 
 ### 25. `reportAttributeAccessIssue` — basedpyright
 
-**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (lines 436 and 459).
+**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (`_pick_device()` and `_run_doctr_batch()`).
 
 **Suppression form:** `# pyright: ignore[reportAttributeAccessIssue]` inline.
 
 **Justification.** Both modules are loaded dynamically with
 `importlib.import_module`. As a result, basedpyright cannot resolve their attributes.
 The surrounding casts establish the callable types used downstream.
-
-### 26. `reportPrivateUsage` — basedpyright
-
-**Files:** `tests/test_main_errors.py` (lines 40 and 120).
-
-**Suppression form:** `# pyright: ignore[reportPrivateUsage]` inline.
-
-**Justification.** These tests replace the private `_SinglePageDoc` seam to
-verify atomic-write cleanup and error handling that cannot be induced through
-the public CLI boundary.
 
 ---
 

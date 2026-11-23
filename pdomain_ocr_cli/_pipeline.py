@@ -17,7 +17,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, TypeVar, cast, runtime_checkable
 
 from pdomain_book_contracts.text.text_normalize import (
     apply_text_normalizations as _apply_shared_text_normalizations,
@@ -59,6 +59,9 @@ class _DiagnosticPageLike(Protocol):
 class _CropRegionLike(Protocol):
     type: object
     confidence: float
+
+
+_CropRegionT = TypeVar("_CropRegionT", bound=_CropRegionLike)
 
 
 def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8") -> None:
@@ -377,10 +380,10 @@ def upright_layout_source(
 
 
 def iter_crop_regions(
-    regions: Iterable[_CropRegionLike],
+    regions: Iterable[_CropRegionT],
     confidence_threshold: float,
     crop_types: set[object],
-) -> Iterator[tuple[int, _CropRegionLike]]:
+) -> Iterator[tuple[int, _CropRegionT]]:
     """Yield ``(1-based_index, region)`` pairs for regions worth cropping.
 
     Filters by region type (must be in ``crop_types``) and minimum

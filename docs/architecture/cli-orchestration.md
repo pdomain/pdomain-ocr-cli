@@ -19,18 +19,22 @@ Supersedes:
 
 ## Ownership and data flow
 
-`pdomain_ocr_cli.ocr_to_txt.main()` owns user-facing orchestration. It parses
-arguments, calls focused policy and planning seams, coordinates runtime work,
-reports errors, and selects artifacts. Detailed rules live behind those seams.
+`pdomain_ocr_cli.ocr_to_txt.main()` is the console entry point that the updater
+verifies. The launcher dispatches commands. The OCR run loop coordinates
+batches, tracks progress, and reports errors and exit status.
 
-1. `RunPolicy` converts arguments into effective layout, reorganization,
+1. `_cli_args` defines the command-line options, validates their values, and
+   converts parsed arguments to typed settings. OCR and `download-models`
+   use the same model defaults.
+2. `RunPolicy` converts arguments into effective layout, reorganization,
    diagnostic, and warning behavior.
-2. `BatchPlan` expands inputs into page jobs and planned artifact paths before
+3. `BatchPlan` expands inputs into page jobs and planned artifact paths before
    model startup.
-3. `RuntimeSession` owns the predictor, device, and batch runner. It normalizes
+4. `RuntimeSession` owns the predictor, device, and batch runner. It normalizes
    backend exceptions and validates result counts.
-4. `main()` processes validated results and prepares requested artifacts.
-5. `PageOutputTransaction` stages JSON, illustration crops, and the final
+5. `_page_processing` applies layout and reorganization to one OCR result,
+   normalizes its text, and prepares the requested artifacts.
+6. `PageOutputTransaction` stages JSON, illustration crops, and the final
    text file, then promotes the text file last. A failed promotion rolls
    those files back.
 

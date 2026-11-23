@@ -16,6 +16,7 @@ from PIL import UnidentifiedImageError as _PILUnidentifiedImageError
 from pdomain_ocr_cli import ocr_to_txt
 from pdomain_ocr_cli._artifacts import PageOutputTransaction
 from pdomain_ocr_cli._image_limits import MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS
+from pdomain_ocr_cli._page_processing import SinglePageDocument
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
 def test_main_save_json_failure_cleans_up_tmp_and_increments_errors(
     mock_heavy_deps, monkeypatch, run_main, single_image, capsys
 ):
-    """If ``_SinglePageDoc.to_json_file`` fails mid-write the canonical ``.json``
+    """If ``SinglePageDocument.to_json_file`` fails mid-write the canonical ``.json``
     must not exist and the sibling tmp must be cleaned up. The error
     counter increments. (B18 atomic-write invariant for the JSON
     sidecar.)
@@ -36,17 +37,11 @@ def test_main_save_json_failure_cleans_up_tmp_and_increments_errors(
     mock_heavy_deps()
     img, out = single_image
 
-    # Patch _SinglePageDoc so its to_json_file partially writes then raises.
-    _orig_single_page_doc = ocr_to_txt._SinglePageDoc  # pyright: ignore[reportPrivateUsage]  # test replaces the private atomic-write seam
+    def partial_write(_document: SinglePageDocument, file_path: str | Path) -> None:
+        _ = Path(file_path).write_text("PARTIAL", encoding="utf-8")
+        raise OSError(28, "No space left on device")
 
-    class _BoomSinglePageDoc(_orig_single_page_doc):
-        def to_json_file(self, file_path):
-            # Mimic a partial flush before crashing — the helper must
-            # still leave the canonical name absent.
-            Path(file_path).write_text("PARTIAL", encoding="utf-8")
-            raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr(ocr_to_txt, "_SinglePageDoc", _BoomSinglePageDoc)
+    monkeypatch.setattr(SinglePageDocument, "to_json_file", partial_write)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
@@ -108,7 +103,7 @@ def test_main_exception_before_commit_removes_staged_sidecars(
 def test_main_save_json_failure_with_no_tmp_swallows_unlink_error(
     mock_heavy_deps, monkeypatch, run_main, single_image, capsys
 ):
-    """When ``_SinglePageDoc.to_json_file`` raises *before* it ever creates
+    """When ``SinglePageDocument.to_json_file`` raises *before* it ever creates
     the sibling tmp, the defensive ``unlink()`` must swallow
     ``FileNotFoundError`` and re-raise the original error. Covers the
     same B18 cleanup branch when no partial tmp ever lands on disk.
@@ -116,14 +111,10 @@ def test_main_save_json_failure_with_no_tmp_swallows_unlink_error(
     mock_heavy_deps()
     img, out = single_image
 
-    # Patch _SinglePageDoc so to_json_file raises without touching disk.
-    _orig_single_page_doc = ocr_to_txt._SinglePageDoc  # pyright: ignore[reportPrivateUsage]  # test replaces the private atomic-write seam
+    def fail_before_write(_document: SinglePageDocument, _file_path: str | Path) -> None:
+        raise RuntimeError("explode before any byte hits disk")
 
-    class _ExplodeSinglePageDoc(_orig_single_page_doc):
-        def to_json_file(self, file_path):
-            raise RuntimeError("explode before any byte hits disk")
-
-    monkeypatch.setattr(ocr_to_txt, "_SinglePageDoc", _ExplodeSinglePageDoc)
+    monkeypatch.setattr(SinglePageDocument, "to_json_file", fail_before_write)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(

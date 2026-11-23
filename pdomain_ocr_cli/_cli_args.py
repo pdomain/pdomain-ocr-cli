@@ -1,0 +1,352 @@
+"""Argument parsing and typed options for ``pdomain-ocr``."""
+
+from __future__ import annotations
+
+import argparse
+import math
+from dataclasses import dataclass
+from typing import cast
+
+from pdomain_ocr_cli._batch_plan import positive_int
+from pdomain_ocr_cli._hf_models import DEFAULT_DET_FILENAME, DEFAULT_HF_REPO, DEFAULT_RECO_FILENAME
+from pdomain_ocr_cli._update_check import VERSION as _VERSION
+
+
+@dataclass
+class CliArgs:
+    detection: str | None
+    recognition: str | None
+    hf_repo: str
+    model_version: str | None
+    det_filename: str
+    reco_filename: str
+    output_dir: str | None
+    save_json: bool
+    no_reorg: bool
+    save_reorganize_diagnostics: bool
+    validate_reorg: bool
+    experimental_drop_layout_words: bool
+    recursive: bool
+    straight_quotes: bool
+    em_dash_to_double_hyphen: bool
+    extract_illustrations: bool
+    no_illustration_placeholders: bool
+    layout_debug: bool
+    layout_debug_dir: str | None
+    layout_model: str
+    layout_checkpoint: str | None
+    layout_confidence: float
+    no_update_check: bool
+    batch_pages: int
+    inputs: list[str]
+
+
+def coerce_cli_args(args: argparse.Namespace) -> CliArgs:
+    return CliArgs(
+        detection=cast("str | None", args.detection),
+        recognition=cast("str | None", args.recognition),
+        hf_repo=cast("str", args.hf_repo),
+        model_version=cast("str | None", args.model_version),
+        det_filename=cast("str", args.det_filename),
+        reco_filename=cast("str", args.reco_filename),
+        output_dir=cast("str | None", args.output_dir),
+        save_json=cast("bool", args.save_json),
+        no_reorg=cast("bool", args.no_reorg),
+        save_reorganize_diagnostics=cast("bool", args.save_reorganize_diagnostics),
+        validate_reorg=cast("bool", args.validate_reorg),
+        experimental_drop_layout_words=cast("bool", args.experimental_drop_layout_words),
+        recursive=cast("bool", args.recursive),
+        straight_quotes=cast("bool", args.straight_quotes),
+        em_dash_to_double_hyphen=cast("bool", args.em_dash_to_double_hyphen),
+        extract_illustrations=cast("bool", args.extract_illustrations),
+        no_illustration_placeholders=cast("bool", args.no_illustration_placeholders),
+        layout_debug=cast("bool", args.layout_debug),
+        layout_debug_dir=cast("str | None", args.layout_debug_dir),
+        layout_model=cast("str", args.layout_model),
+        layout_checkpoint=cast("str | None", args.layout_checkpoint),
+        layout_confidence=cast("float", args.layout_confidence),
+        no_update_check=cast("bool", args.no_update_check),
+        batch_pages=cast("int", args.batch_pages),
+        inputs=cast("list[str]", args.inputs),
+    )
+
+
+def _confidence_threshold(s: str) -> float:
+    """Argparse type for --layout-confidence: finite float in [0.0, 1.0].
+
+    Plain ``type=float`` happily accepts ``nan``, ``inf``, ``-inf``,
+    negatives, and values >1. ``nan`` silently disables the crop
+    filter (every ``x < nan`` is False, so every region passes);
+    ``inf`` / out-of-range values silently produce zero crops. Reject
+    these at the CLI boundary with a clear message rather than letting
+    them propagate into the layout backend. (B21)
+    """
+    try:
+        v = float(s)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"--layout-confidence must be a finite number in [0, 1]; got {s!r}"
+        ) from exc
+    if not math.isfinite(v) or not 0.0 <= v <= 1.0:
+        raise argparse.ArgumentTypeError(
+            f"--layout-confidence must be a finite number in [0, 1]; got {s!r}"
+        )
+    return v
+
+
+def _positive_batch_pages(s: str) -> int:
+    try:
+        return positive_int(s)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+# The commit behind the Hugging Face tag v0.7. A tag can be moved; a commit cannot.
+DEFAULT_MODEL_REVISION = "8b7f9b31d55015d16febaa99ae1d42960904028c"
+DEFAULT_LAYOUT_MODEL = "pp-doclayout-plus-l"
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse and return the CLI arguments for ``pdomain-ocr``."""
+    p = argparse.ArgumentParser(
+        usage="%(prog)s [options] IMAGE_OR_DIR [IMAGE_OR_DIR ...]",
+        description="Convert scanned page images to text using OCR.",
+        add_help=False,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Maintenance commands:\n"
+            "  pdomain-ocr download-models  Cache the default OCR and layout models.\n"
+            "  pdomain-ocr update --check   Check for a CLI update.\n"
+            "  pdomain-ocr update           Install an update on supported installations.\n"
+            "  pdomain-ocr uninstall        Remove a uv tool install on macOS or Linux."
+        ),
+    )
+
+    input_output = p.add_argument_group("Inputs and outputs")
+    _ = input_output.add_argument(
+        "inputs",
+        nargs="+",
+        metavar="IMAGE_OR_DIR",
+        help="One or more image files or directories to process.",
+    )
+    _ = input_output.add_argument(
+        "--recursive",
+        "-r",
+        action="store_true",
+        default=False,
+        help="Process images in subdirectories too.",
+    )
+    _ = input_output.add_argument(
+        "-R", dest="recursive", action="store_true", default=False, help=argparse.SUPPRESS
+    )
+    _ = input_output.add_argument(
+        "--output-dir",
+        "-o",
+        metavar="DIR",
+        default=None,
+        help="Write output to DIR. By default, write alongside each image.",
+    )
+    _ = input_output.add_argument(
+        "--save-json",
+        action="store_true",
+        default=False,
+        help="Save reorganized OCR as JSON alongside the text. With --no-reorg, save raw OCR.",
+    )
+    _ = input_output.add_argument(
+        "--extract-illustrations",
+        action="store_true",
+        default=False,
+        help=(
+            "Save figure, decoration, and table crops as i_<stem>_<n>.jpg. Requires a layout model."
+        ),
+    )
+
+    normalization = p.add_argument_group("Text normalization")
+    _ = normalization.add_argument(
+        "--straight-quotes",
+        action="store_true",
+        default=False,
+        help="Convert curly quotes to straight ASCII quotes in the text output.",
+    )
+    _ = normalization.add_argument(
+        "-sq", dest="straight_quotes", action="store_true", default=False, help=argparse.SUPPRESS
+    )
+    _ = normalization.add_argument(
+        "--em-dash-to-double-hyphen",
+        action="store_true",
+        default=False,
+        help="Convert em dashes to double hyphens (--) in the text output.",
+    )
+    _ = normalization.add_argument(
+        "-ed",
+        dest="em_dash_to_double_hyphen",
+        action="store_true",
+        default=False,
+        help=argparse.SUPPRESS,
+    )
+
+    models = p.add_argument_group("OCR models and batching")
+    _ = models.add_argument(
+        "--hf-repo",
+        metavar="REPO_ID",
+        default=DEFAULT_HF_REPO,
+        help=f"Hugging Face repo to download models from (default: {DEFAULT_HF_REPO}).",
+    )
+    _ = models.add_argument(
+        "--model-version",
+        metavar="REVISION",
+        default=DEFAULT_MODEL_REVISION,
+        help=(
+            "Revision for the default Hugging Face repo or the one set by --hf-repo. "
+            f"Defaults to commit {DEFAULT_MODEL_REVISION}."
+        ),
+    )
+    _ = models.add_argument(
+        "--det-filename",
+        metavar="PATH",
+        default=DEFAULT_DET_FILENAME,
+        help=f"Detection model file in the Hugging Face repo (default: {DEFAULT_DET_FILENAME}).",
+    )
+    _ = models.add_argument(
+        "--reco-filename",
+        metavar="PATH",
+        default=DEFAULT_RECO_FILENAME,
+        help=f"Recognition model file in the Hugging Face repo (default: {DEFAULT_RECO_FILENAME}).",
+    )
+    _ = models.add_argument(
+        "--detection",
+        metavar="PT_FILE",
+        default=None,
+        help="Use a local detection model. Requires --recognition.",
+    )
+    _ = models.add_argument(
+        "-d", dest="detection", metavar="PT_FILE", default=None, help=argparse.SUPPRESS
+    )
+    _ = models.add_argument(
+        "--recognition",
+        metavar="PT_FILE",
+        default=None,
+        help="Use a local recognition model. Requires --detection.",
+    )
+    _ = models.add_argument(
+        "-g", dest="recognition", metavar="PT_FILE", default=None, help=argparse.SUPPRESS
+    )
+    _ = models.add_argument(
+        "--batch-pages",
+        type=_positive_batch_pages,
+        default=4,
+        metavar="N",
+        help=(
+            "Pages per OCR batch, at least 1 (default: 4). Lower values reduce peak GPU memory use."
+        ),
+    )
+
+    layout = p.add_argument_group("Page layout and reading order")
+    _ = layout.add_argument(
+        "--layout-model",
+        default=DEFAULT_LAYOUT_MODEL,
+        choices=["none", "contour", DEFAULT_LAYOUT_MODEL],
+        help=(
+            f"Layout detector (default: {DEFAULT_LAYOUT_MODEL}). "
+            "Choose none to skip layout detection."
+        ),
+    )
+    _ = layout.add_argument(
+        "--layout-checkpoint",
+        default=None,
+        metavar="PATH_OR_REPO",
+        help="Use a custom PP-DocLayout checkpoint from a local path or Hugging Face repo.",
+    )
+    _ = layout.add_argument(
+        "--layout-confidence",
+        type=_confidence_threshold,
+        default=0.5,
+        metavar="THRESHOLD",
+        help="Minimum layout detection confidence, from 0 to 1 (default: 0.5).",
+    )
+    _ = layout.add_argument(
+        "--no-reorg",
+        action="store_true",
+        default=False,
+        help=(
+            "Keep the OCR engine's reading order and skip page reorganization. "
+            "Layout detection runs only when --extract-illustrations needs it."
+        ),
+    )
+    _ = layout.add_argument(
+        "--no-illustration-placeholders",
+        action="store_true",
+        default=False,
+        help=(
+            "Omit empty illustration placeholders during reorganization. "
+            "Caption text stays in the output."
+        ),
+    )
+
+    diagnostics = p.add_argument_group("Diagnostics and experiments")
+    _ = diagnostics.add_argument(
+        "--validate-reorg",
+        action="store_true",
+        default=False,
+        help="Warn if reorganization drops OCR words. Output is still written.",
+    )
+    _ = diagnostics.add_argument(
+        "--save-reorganize-diagnostics",
+        action="store_true",
+        default=False,
+        help=(
+            "Save pure-OCR and post-noise-removal snapshots as JSON and text. "
+            "Requires --save-json and reorganization."
+        ),
+    )
+    _ = diagnostics.add_argument(
+        "--save-pre-reorg-json",
+        dest="save_reorganize_diagnostics",
+        action="store_true",
+        default=False,
+        help=argparse.SUPPRESS,
+    )
+    _ = diagnostics.add_argument(
+        "--layout-debug",
+        action="store_true",
+        default=False,
+        help="Write layout debug reports. Requires a layout model and reorganization.",
+    )
+    _ = diagnostics.add_argument(
+        "--layout-debug-dir",
+        metavar="DIR",
+        default=None,
+        help="Write --layout-debug reports to DIR. Defaults to each image's output directory.",
+    )
+    _ = diagnostics.add_argument(
+        "--experimental-drop-layout-words",
+        action="store_true",
+        default=False,
+        help=(
+            "Experimental. Allow reorganization to discard OCR words inside figures. "
+            "By default, those words are preserved."
+        ),
+    )
+    _ = diagnostics.add_argument(
+        "--edl",
+        dest="experimental_drop_layout_words",
+        action="store_true",
+        default=False,
+        help=argparse.SUPPRESS,
+    )
+
+    general = p.add_argument_group("General")
+    _ = general.add_argument("-h", "--help", action="help", help="Show this help and exit.")
+    _ = general.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {_VERSION}",
+        help="Show the installed version and exit.",
+    )
+    _ = general.add_argument(
+        "--no-update-check",
+        action="store_true",
+        default=False,
+        help="Skip automatic update checks for this run. Also set by PD_OCR_NO_UPDATE_CHECK=1.",
+    )
+    return p.parse_args()
