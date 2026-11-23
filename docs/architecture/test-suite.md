@@ -111,20 +111,19 @@ only the placeholder; caption text remains.
 
 A fast test also checks the default layout path with a multiset oracle.
 `tests/test_default_layout_word_preservation.py` mocks DocTR and PP-DocLayout,
-runs default reorganization, and asserts that every OCR word survives. A second test shows that
-`--experimental-drop-layout-words` may drop figure-internal words, so that flag
-is the only exception.
+runs default reorganization, and asserts that every OCR word survives.
+A second test shows that `--experimental-drop-figure-words`
+may drop figure-internal words. This is the only exception.
 
 The same module runs overlapping regions, a figure with a caption, and two
 columns through the real `Page.reorganize_page` and the real validator under
-`--validate-reorg`. Those cases compare each word's text and position, so an
-altered or moved word fails as well as a dropped one. They use fixed fake
-layouts. They do not cover words outside every region.
+`--validate-reorganization`. The cases compare each word's text and position
+to catch changes, moves, and drops. They use fixed fake layouts. They do not cover words outside every region.
 
 The slow test `test_ocr_default_layout_keeps_every_word_on_two_column_page`
 runs real OCR and the real `pp-doclayout-plus-l` model on
-`tests/fixtures/two_column_page.png` with `--validate-reorg`. It compares a
-multiset of word text from before and after reorganization.
+`tests/fixtures/two_column_page.png` with `--validate-reorganization`. It
+compares word counts by text before and after reorganization.
 
 ## Implementation deviations
 

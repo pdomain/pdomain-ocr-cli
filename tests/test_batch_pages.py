@@ -32,7 +32,7 @@ def test_batch_pages_chunking_calls_run_doctr_batch_with_correct_chunk_sizes(
     texts = [f"TEXT_{i}" for i in range(5)]
     ns = mock_heavy_deps(texts=texts)
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--batch-pages",
@@ -52,7 +52,7 @@ def test_batch_pages_predictor_passed_through(mock_heavy_deps, run_main, make_im
     out = tmp_path / "out"
     ns = mock_heavy_deps()
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--batch-pages",
@@ -71,7 +71,7 @@ def test_batch_pages_reorganize_called_per_page(mock_heavy_deps, run_main, make_
     out = tmp_path / "out"
     ns = mock_heavy_deps(texts=["T0", "T1", "T2"])
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--batch-pages",
@@ -94,7 +94,7 @@ def test_batch_pages_equivalence_different_sizes(mock_heavy_deps, run_main, make
     out1 = tmp_path / "out1"
     ns1 = mock_heavy_deps(texts=texts)
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--batch-pages",
@@ -108,7 +108,7 @@ def test_batch_pages_equivalence_different_sizes(mock_heavy_deps, run_main, make
     out4 = tmp_path / "out4"
     ns4 = mock_heavy_deps(texts=texts)
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--batch-pages",
@@ -134,7 +134,7 @@ def test_batch_pages_default_is_4(mock_heavy_deps, run_main, make_images, tmp_pa
     out = tmp_path / "out"
     ns = mock_heavy_deps(texts=["A", "B", "C"])
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "-o",
@@ -164,7 +164,7 @@ def test_main_rejects_flat_output_collision_before_model_resolution(
     monkeypatch.setattr(_hf_models, "resolve_ocr_models", fail_model_resolution)
 
     with pytest.raises(SystemExit) as exc_info:
-        run_main("--no-update-check", "-o", str(out), str(a), str(b))
+        run_main("--no-auto-update-check", "-o", str(out), str(a), str(b))
 
     assert exc_info.value.code == 1
     err = capsys.readouterr().err
@@ -186,7 +186,7 @@ def test_chunk_is_split_when_decoded_pixels_exceed_the_budget(
     ns = mock_heavy_deps(texts=["T0", "T1", "T2"])
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--batch-pages",
@@ -215,7 +215,7 @@ def test_chunk_is_split_for_images_only_cv2_can_read(
     monkeypatch.setattr(Image, "open", unreadable)
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--batch-pages",
@@ -249,7 +249,7 @@ def test_file_that_grows_past_the_byte_limit_is_rejected_after_reading(
     ns = mock_heavy_deps()
 
     with pytest.raises(SystemExit) as excinfo:
-        run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(imgs[0]))
+        run_main("--no-auto-update-check", "--layout-backend", "none", "-o", str(out), str(imgs[0]))
 
     assert excinfo.value.code == 1
     assert f"{size} bytes exceeds" in capsys.readouterr().err

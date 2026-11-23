@@ -95,8 +95,8 @@ def test_policy_emits_current_noop_warnings() -> None:
     )
     joined = "\n".join(policy.warnings)
 
-    assert "--save-reorganize-diagnostics has no effect with --no-reorg" in joined
-    assert "--validate-reorg has no effect with --no-reorg" in joined
-    assert "--layout-debug has no effect with --no-reorg" in joined
-    assert "--experimental-drop-layout-words has no effect with --no-reorg" in joined
-    assert "--no-illustration-placeholders has no effect with --no-reorg" in joined
+    assert "--save-reorganization-diagnostics has no effect with --no-reorganization" in joined
+    assert "--validate-reorganization has no effect with --no-reorganization" in joined
+    assert "--layout-debug has no effect with --no-reorganization" in joined
+    assert "--experimental-drop-figure-words has no effect with --no-reorganization" in joined
+    assert "--no-illustration-placeholders has no effect with --no-reorganization" in joined

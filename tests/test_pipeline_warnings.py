@@ -58,14 +58,14 @@ def test_format_noise_drop_warning_empty_returns_empty_list():
 
 def test_format_noise_drop_warning_includes_count_and_sample_and_hint():
     words = [_Word("foo"), _Word("bar"), _Word("baz")]
-    out = format_noise_drop_warning(words, "page.png", "--save-reorganize-diagnostics")
+    out = format_noise_drop_warning(words, "page.png", "--save-reorganization-diagnostics")
     joined = "\n".join(out)
     assert "page.png" in joined
     assert "dropped 3 word(s)" in joined
     assert '"foo"' in joined
     assert '"bar"' in joined
     assert '"baz"' in joined
-    assert "--save-reorganize-diagnostics" in joined
+    assert "--save-reorganization-diagnostics" in joined
 
 
 def test_format_noise_drop_warning_truncates_long_sample():

@@ -25,6 +25,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from pdomain_book_tools.ocr.document import Document
 from pdomain_book_tools.ocr.page import Page
 
 from pdomain_ocr_cli import ocr_to_txt
@@ -108,7 +109,7 @@ def _invoke_main(
     monkeypatch.setattr(_runtime, "load_predictor", lambda det, reco: shared_predictor)
     argv = [
         "pdomain-ocr",
-        "--no-update-check",
+        "--no-auto-update-check",
         "--hf-revision",
         PINNED_MODEL_REVISION,
         "--layout-backend",
@@ -138,7 +139,7 @@ def _invoke_main_default_layout(
     monkeypatch.setattr(_runtime, "load_predictor", lambda det, reco: shared_predictor)
     argv = [
         "pdomain-ocr",
-        "--no-update-check",
+        "--no-auto-update-check",
         "--hf-revision",
         PINNED_MODEL_REVISION,
         "--output-dir",
@@ -210,19 +211,32 @@ def test_ocr_save_json_writes_sidecar(
     assert len(payload["pages"]) == 1
 
 
-def test_ocr_no_reorg_runs_clean(
-    title_image_path: Path, tmp_path: Path, shared_predictor, monkeypatch, capsys
-):
-    """``--no-reorg`` should also produce a usable .txt with the page tokens."""
-    rc = _invoke_main(monkeypatch, shared_predictor, title_image_path, tmp_path, "--no-reorg")
+def test_ocr_no_reorganization_writes_raw_text_and_json(
+    title_image_path: Path,
+    tmp_path: Path,
+    shared_predictor: object,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    rc = _invoke_main(
+        monkeypatch,
+        shared_predictor,
+        title_image_path,
+        tmp_path,
+        "--no-reorganization",
+        "--save-json",
+    )
     captured = capsys.readouterr()
     assert rc == 0, f"pdomain-ocr exited {rc}\nstdout:\n{captured.out}\nstderr:\n{captured.err}"
     out_txt = tmp_path / "title_page_001.txt"
     assert out_txt.exists()
     normalized = _normalize_for_match(out_txt.read_text(encoding="utf-8"))
-    # Even without reorganize_page() the engine still recovers the title words.
     assert "french" in normalized
     assert "furniture" in normalized
+
+    document = Document.from_json_file(tmp_path / "title_page_001.json")
+    assert len(document.pages) == 1
+    assert _normalize_for_match(document.pages[0].text) == normalized
 
 
 def test_ocr_default_layout_model_runs_successfully(
@@ -239,7 +253,7 @@ def test_ocr_default_layout_model_runs_successfully(
 def test_ocr_default_layout_keeps_every_word_on_two_column_page(
     tmp_path: Path, shared_predictor, monkeypatch, capsys
 ):
-    """Real OCR and the real default layout model, with ``--validate-reorg`` on."""
+    """Real OCR and the real default layout model, with ``--validate-reorganization`` on."""
     real_reorganize = Page.reorganize_page
     counts: list[tuple[Counter[str], Counter[str]]] = []
 
@@ -252,7 +266,7 @@ def test_ocr_default_layout_keeps_every_word_on_two_column_page(
     monkeypatch.setattr(Page, "reorganize_page", recording_reorganize)
 
     rc = _invoke_main_default_layout(
-        monkeypatch, shared_predictor, TWO_COLUMN_IMAGE, tmp_path, "--validate-reorg"
+        monkeypatch, shared_predictor, TWO_COLUMN_IMAGE, tmp_path, "--validate-reorganization"
     )
 
     captured = capsys.readouterr()
@@ -326,7 +340,7 @@ def test_ocr_fixture_corpus_blank_page_does_not_crash(
 def test_ocr_save_reorganize_diagnostics_writes_full_bundle(
     title_image_path: Path, tmp_path: Path, shared_predictor, monkeypatch, capsys
 ):
-    """``--save-json --save-reorganize-diagnostics --validate-reorg`` writes
+    """``--save-json --save-reorganization-diagnostics --validate-reorganization`` writes
     the post-reorganize pair plus pure-OCR + post-noise diagnostic pairs.
 
     Exercises the ``page.diagnostic_pure_ocr`` /
@@ -340,8 +354,8 @@ def test_ocr_save_reorganize_diagnostics_writes_full_bundle(
         title_image_path,
         tmp_path,
         "--save-json",
-        "--save-reorganize-diagnostics",
-        "--validate-reorg",
+        "--save-reorganization-diagnostics",
+        "--validate-reorganization",
     )
     captured = capsys.readouterr()
     assert rc == 0, f"pdomain-ocr exited {rc}\nstdout:\n{captured.out}\nstderr:\n{captured.err}"
@@ -361,27 +375,6 @@ def test_ocr_save_reorganize_diagnostics_writes_full_bundle(
     assert post_noise_json.exists()
     assert post_noise_json.stat().st_size > 0
     assert post_noise_txt.exists()
-
-
-def test_ocr_save_pre_reorg_json_alias_still_runs(
-    title_image_path: Path, tmp_path: Path, shared_predictor, monkeypatch, capsys
-):
-    """The legacy ``--save-pre-reorg-json`` alias still triggers the same
-    diagnostic export bundle (backward compatibility).
-    """
-    rc = _invoke_main(
-        monkeypatch,
-        shared_predictor,
-        title_image_path,
-        tmp_path,
-        "--save-json",
-        "--save-pre-reorg-json",
-    )
-    captured = capsys.readouterr()
-    assert rc == 0, f"pdomain-ocr exited {rc}\nstdout:\n{captured.out}\nstderr:\n{captured.err}"
-    assert (tmp_path / "title_page_001.json").exists()
-    assert (tmp_path / "title_page_001.pure-ocr.json").exists()
-    assert (tmp_path / "title_page_001.post-noise.json").exists()
 
 
 def test_ocr_no_valid_images_exits_with_error(

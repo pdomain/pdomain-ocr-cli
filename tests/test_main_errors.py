@@ -48,7 +48,7 @@ def test_main_save_json_failure_cleans_up_tmp_and_increments_errors(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "--save-json",
@@ -88,7 +88,7 @@ def test_main_exception_before_commit_removes_staged_sidecars(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "--save-json",
@@ -121,7 +121,7 @@ def test_main_save_json_failure_with_no_tmp_swallows_unlink_error(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "--save-json",
@@ -165,7 +165,7 @@ def test_main_txt_promotion_failure_rolls_back_json_sidecar(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "--save-json",
@@ -214,7 +214,7 @@ def test_main_reports_affected_paths_when_rollback_also_fails(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "--save-json",
@@ -262,7 +262,7 @@ def test_main_extract_illustrations_imencode_returns_false_no_tmp_swallows_unlin
     monkeypatch.setattr(_runtime, "load_illustration_deps", lambda: (fake_cv2, {"figure"}))
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
@@ -308,7 +308,7 @@ def test_main_extract_illustrations_crop_atomic_write_failure_skips_and_cleans_t
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "pp-doclayout-plus-l",
             "--extract-illustrations",
@@ -345,7 +345,7 @@ def test_main_batch_runner_error_reports_chunk_and_exits_1(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -377,7 +377,7 @@ def test_main_batch_result_count_mismatch_is_clean_error(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -429,7 +429,7 @@ def test_main_per_image_exception_terminates_processing_stdout_line(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -471,7 +471,7 @@ def test_main_per_image_exception_increments_error_count(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -502,7 +502,7 @@ def test_main_per_image_exception_with_debug_prints_traceback(
 
     with pytest.raises(SystemExit):
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -536,7 +536,7 @@ def test_main_rejects_oversized_byte_size_and_continues_batch(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -595,7 +595,7 @@ def test_main_rejects_oversized_pixel_dimensions_and_continues_batch(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -637,7 +637,7 @@ def test_main_pillow_unidentified_format_falls_through_to_cv2_and_still_produces
 
     monkeypatch.setattr(_PILImage, "open", fake_open)
 
-    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
+    run_main("--no-auto-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     assert (out / f"{img.stem}.txt").read_text() == "FAKE OCR TEXT"
     # No error should have been recorded for the fallback path.
@@ -699,7 +699,7 @@ def test_main_pillow_unidentified_format_cv2_backstop_rejects_oversized_decode(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -758,7 +758,7 @@ def test_main_real_oversized_image_cv2_decoder_cap_reports_limit_and_continues_b
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -806,7 +806,7 @@ def test_main_cv2_error_unrelated_to_pixel_cap_is_not_relabeled_as_limit_violati
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -858,7 +858,7 @@ def test_main_pillow_decompression_bomb_error_rejected_and_continues_batch(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -894,7 +894,7 @@ def test_main_does_not_disable_pillow_decompression_bomb_guard_for_other_consume
     """
     _ = mock_heavy_deps()
     img, out = single_image
-    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
+    run_main("--no-auto-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     still_guarded = tmp_path / "still_guarded.png"
     # Just over Pillow's own default MAX_IMAGE_PIXELS (~89.5M) but under
@@ -923,7 +923,7 @@ def test_main_ocr_runtime_import_error_exits_clean(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             str(img),
@@ -947,7 +947,7 @@ def test_main_predictor_returns_none_exits(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             str(img),
@@ -970,7 +970,7 @@ def test_main_model_resolution_error_exits_clean(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             str(img),
@@ -995,7 +995,7 @@ def test_main_model_resolution_system_exit_is_preserved(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             str(img),
@@ -1017,7 +1017,7 @@ def test_main_layout_prefetch_error_exits_clean(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "pp-doclayout-plus-l",
             str(img),
@@ -1089,7 +1089,7 @@ def test_main_disappeared_layout_directory_reports_local_error(
 
     with pytest.raises(SystemExit) as exc:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--local-layout-dir",
             str(checkpoints),
             "-o",
@@ -1119,7 +1119,7 @@ def test_main_layout_resolution_system_exit_is_preserved(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "pp-doclayout-plus-l",
             str(img),
@@ -1142,7 +1142,7 @@ def test_main_layout_load_error_exits(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "pp-doclayout-plus-l",
             str(img),
@@ -1159,7 +1159,7 @@ def test_main_no_valid_images_exits_clean(mock_heavy_deps, monkeypatch, run_main
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             str(notes),
@@ -1194,7 +1194,7 @@ def test_main_doc_with_no_pages_warns_increments_errors_and_exits_1(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -1424,7 +1424,7 @@ def test_main_layout_debug_setup_failure_recorded_per_image_not_batch_abort(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-debug",
             "--layout-debug-dir",
             str(bogus_debug),
@@ -1465,7 +1465,7 @@ def test_main_dest_dir_mkdir_failure_recorded_per_image_not_batch_abort(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -1515,7 +1515,7 @@ def test_main_corrupt_image_decode_failure_reports_error_continues_batch(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -1563,7 +1563,7 @@ def test_main_all_images_corrupt_skips_batch_exits_1(mock_heavy_deps, run_main, 
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",
@@ -1624,7 +1624,7 @@ def test_main_cv2_decode_failure_with_valid_pillow_header_reports_error(
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
-            "--no-update-check",
+            "--no-auto-update-check",
             "--layout-backend",
             "none",
             "-o",

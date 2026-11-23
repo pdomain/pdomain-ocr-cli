@@ -559,3 +559,15 @@ normalize-output spec, plan, and issue stay, because that flag is not built.
   preserve the sequence of experiments and earlier evidence.
 - **Remaining work:** The [intent map](intent-map.md#deferred-work) records
   the cases that still need verification.
+
+### 2026-11-23 CLI option standardization plan retired
+
+- **Old path:** `docs/plans/2026-11-23-cli-option-standardization.md`.
+- **Outcome:** Implemented. Page inputs start OCR directly. Flags set per-run
+  choices, and maintenance actions use subcommands. OCR keeps `-h`, `-o`,
+  and `-r` as its short options.
+- **Current behavior:** [CLI usage](../usage/cli-usage.md) and
+  [CLI orchestration](../architecture/cli-orchestration.md).
+- **Evidence:** `tests/test_parse_args.py`, `tests/test_runtime.py`, and
+  `tests/test_pipeline_integration.py`. The installed wheel passed help
+  checks and an offline CPU run with a local PP-DocLayout snapshot.

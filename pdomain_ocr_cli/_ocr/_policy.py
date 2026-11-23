@@ -39,11 +39,11 @@ def build_run_policy(args: RunPolicyArgs) -> RunPolicy:
 
     if args.no_reorg and args.save_reorganize_diagnostics:
         warnings.append(
-            "warning: --save-reorganize-diagnostics has no effect with --no-reorg (diagnostics are produced only when reorganize runs); ignoring."
+            "warning: --save-reorganization-diagnostics has no effect with --no-reorganization (diagnostics are produced only when reorganize runs); ignoring."
         )
     if args.no_reorg and args.validate_reorg:
         warnings.append(
-            "warning: --validate-reorg has no effect with --no-reorg (validation compares pre/post reorganize word lists); ignoring."
+            "warning: --validate-reorganization has no effect with --no-reorganization (validation compares pre/post reorganize word lists); ignoring."
         )
     if not layout_configured and args.layout_debug:
         warnings.append(
@@ -51,7 +51,7 @@ def build_run_policy(args: RunPolicyArgs) -> RunPolicy:
         )
     if args.no_reorg and args.layout_debug:
         warnings.append(
-            "warning: --layout-debug has no effect with --no-reorg (the debug report is written from inside reorganize_page, which is skipped); ignoring."
+            "warning: --layout-debug has no effect with --no-reorganization (the debug report is written from inside reorganize_page, which is skipped); ignoring."
         )
     if args.layout_debug_dir and not args.layout_debug:
         warnings.append(
@@ -59,15 +59,15 @@ def build_run_policy(args: RunPolicyArgs) -> RunPolicy:
         )
     if args.save_reorganize_diagnostics and not args.save_json:
         warnings.append(
-            "warning: --save-reorganize-diagnostics has no effect without --save-json (the diagnostic bundle is written alongside the regular .json output, which requires --save-json); ignoring."
+            "warning: --save-reorganization-diagnostics has no effect without --save-json (the diagnostic bundle is written alongside the regular .json output, which requires --save-json); ignoring."
         )
     if args.no_reorg and args.experimental_drop_layout_words:
         warnings.append(
-            "warning: --experimental-drop-layout-words has no effect with --no-reorg (the drop is applied inside reorganize_page, which is skipped); ignoring."
+            "warning: --experimental-drop-figure-words has no effect with --no-reorganization (the drop is applied inside reorganize_page, which is skipped); ignoring."
         )
     if args.no_reorg and args.no_illustration_placeholders:
         warnings.append(
-            "warning: --no-illustration-placeholders has no effect with --no-reorg (placeholder emission happens inside reorganize_page, which is skipped); ignoring."
+            "warning: --no-illustration-placeholders has no effect with --no-reorganization (placeholder emission happens inside reorganize_page, which is skipped); ignoring."
         )
 
     return RunPolicy(

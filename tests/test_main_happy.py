@@ -5,12 +5,18 @@ from __future__ import annotations
 import json
 import threading
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
+import pytest
 from _fakes import FakePage
 
 from pdomain_ocr_cli import ocr_to_txt
 from pdomain_ocr_cli._ocr import _hf_models, _runtime
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
 # ---------------------------------------------------------------------------
 # Happy paths — output files
@@ -22,7 +28,7 @@ def test_main_writes_txt_with_layout_disabled(mock_heavy_deps, run_main, single_
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "-o",
@@ -39,7 +45,7 @@ def test_main_save_json_writes_sidecar(mock_heavy_deps, run_main, single_image):
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--save-json",
@@ -61,7 +67,7 @@ def test_main_save_json_writes_sidecar(mock_heavy_deps, run_main, single_image):
 def test_main_save_reorganize_diagnostics_writes_all_six_outputs(
     mock_heavy_deps, monkeypatch, run_main, single_image
 ):
-    """``--save-json --save-reorganize-diagnostics`` writes the post-reorg
+    """``--save-json --save-reorganization-diagnostics`` writes the post-reorg
     .txt + .json *and* both diagnostic snapshots (pure-OCR + post-noise) as
     JSON and TXT siblings — six files total per page.
     """
@@ -75,11 +81,11 @@ def test_main_save_reorganize_diagnostics_writes_all_six_outputs(
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--save-json",
-        "--save-reorganize-diagnostics",
+        "--save-reorganization-diagnostics",
         "-o",
         str(out),
         str(img),
@@ -96,34 +102,6 @@ def test_main_save_reorganize_diagnostics_writes_all_six_outputs(
     assert (out / "page.post-noise.txt").read_text() == "POST NOISE TEXT"
 
 
-def test_main_save_pre_reorg_json_alias_still_works(
-    mock_heavy_deps, monkeypatch, run_main, single_image
-):
-    """The old ``--save-pre-reorg-json`` name maps to the same diagnostic export."""
-    mock_heavy_deps(
-        page=FakePage(
-            pure_ocr_text="PURE",
-            post_noise_text="POST",
-        )
-    )
-    img, out = single_image
-
-    run_main(
-        "--no-update-check",
-        "--layout-backend",
-        "none",
-        "--save-json",
-        "--save-pre-reorg-json",
-        "-o",
-        str(out),
-        str(img),
-    )
-
-    assert (out / "page.json").exists()
-    assert (out / "page.pure-ocr.json").exists()
-    assert (out / "page.post-noise.json").exists()
-
-
 def test_main_save_diagnostics_skips_missing_snapshots(
     mock_heavy_deps, monkeypatch, run_main, single_image, capsys
 ):
@@ -136,11 +114,11 @@ def test_main_save_diagnostics_skips_missing_snapshots(
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--save-json",
-        "--save-reorganize-diagnostics",
+        "--save-reorganization-diagnostics",
         "-o",
         str(out),
         str(img),
@@ -159,7 +137,7 @@ def test_main_straight_quotes_normalizes(mock_heavy_deps, monkeypatch, run_main,
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--straight-quotes",
@@ -187,10 +165,10 @@ def test_main_validate_reorg_invokes_validator(
     monkeypatch.setattr(_runtime, "load_validate_word_preservation", lambda: validator)
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
-        "--validate-reorg",
+        "--validate-reorganization",
         "-o",
         str(out),
         str(img),
@@ -215,10 +193,10 @@ def test_main_validate_reorg_loader_called_once_across_images(
     monkeypatch.setattr(_runtime, "load_validate_word_preservation", loader)
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
-        "--validate-reorg",
+        "--validate-reorganization",
         "-o",
         str(out),
         str(imgs[0]),
@@ -244,10 +222,10 @@ def test_main_validate_reorg_warns_on_drops(
     )
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
-        "--validate-reorg",
+        "--validate-reorganization",
         "-o",
         str(out),
         str(img),
@@ -263,7 +241,7 @@ def test_main_empty_page_text_warns(mock_heavy_deps, monkeypatch, run_main, sing
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "-o",
@@ -280,7 +258,7 @@ def test_main_empty_page_text_warns(mock_heavy_deps, monkeypatch, run_main, sing
 def test_main_writes_recomposed_body_and_caption(mock_heavy_deps, run_main, single_image):
     img, out = single_image
     mock_heavy_deps(page=FakePage(body="The quick brown fox", illustration_caption="Fig 1"))
-    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
+    run_main("--no-auto-update-check", "--layout-backend", "none", "-o", str(out), str(img))
     text = (out / "page.txt").read_text()
     assert text.startswith("The quick brown fox")
     assert "Fig 1" in text
@@ -314,7 +292,7 @@ def test_main_layout_enabled_with_local_checkpoint_skips_prefetch(
     )
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "pp-doclayout-plus-l",
         "-o",
@@ -342,7 +320,7 @@ def test_main_layout_enabled_loads_detector(mock_heavy_deps, monkeypatch, run_ma
     monkeypatch.setattr(_runtime, "load_layout_detector", fake_load_layout)
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "pp-doclayout-plus-l",
         "-o",
@@ -373,7 +351,7 @@ def test_main_extract_illustrations_loads_cv2_deps(
     monkeypatch.setattr(_runtime, "load_illustration_deps", load_illustration_deps)
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
@@ -386,11 +364,25 @@ def test_main_extract_illustrations_loads_cv2_deps(
     assert (out / "page.txt").exists()
 
 
+@pytest.mark.parametrize(
+    ("reading_order_flags", "expected_text"),
+    [
+        pytest.param((), "REORGANIZED TEXT\n[Illustration]\ncaption", id="reorganized"),
+        pytest.param(("--no-reorganization",), "RAW OCR TEXT", id="raw"),
+    ],
+)
 def test_main_extract_illustrations_writes_crops(
-    mock_heavy_deps, monkeypatch, run_main, single_image
-):
-    """A region must have an eligible type and nonempty pixels to be cropped."""
-    mock_heavy_deps()
+    mock_heavy_deps: Callable[..., SimpleNamespace],
+    monkeypatch: pytest.MonkeyPatch,
+    run_main: Callable[..., None],
+    single_image: tuple[Path, Path],
+    reading_order_flags: tuple[str, ...],
+    expected_text: str,
+) -> None:
+    mock_heavy_deps(
+        page=FakePage(text="RAW OCR TEXT", body="REORGANIZED TEXT", illustration_caption="caption")
+    )
+
     img, out = single_image
 
     figure_ok = SimpleNamespace(type="figure", confidence=0.9, T=0, B=10, L=0, R=10)
@@ -413,10 +405,11 @@ def test_main_extract_illustrations_writes_crops(
     )
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
+        *reading_order_flags,
         "-o",
         str(out),
         str(img),
@@ -425,6 +418,7 @@ def test_main_extract_illustrations_writes_crops(
     # The empty-crop region was skipped; only one encode call ran.
     assert fake_cv2.imencode.call_count == 1
     assert (out / "i_page_01.jpg").exists()
+    assert (out / "page.txt").read_text(encoding="utf-8") == expected_text
 
 
 # ---------------------------------------------------------------------------
@@ -452,7 +446,7 @@ def test_main_directory_input_recursive_mirrors_to_output(
     out = tmp_path / "out"
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--recursive",
@@ -513,7 +507,7 @@ def test_main_update_check_thread_disabled_via_flag(
     monkeypatch.setattr(ocr_to_txt, "_start_update_check_thread", fake_starter)
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "-o",

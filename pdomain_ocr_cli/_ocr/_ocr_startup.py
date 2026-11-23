@@ -78,7 +78,7 @@ def load_ocr_startup(args: CliArgs, policy: RunPolicy) -> OcrStartup:
             raise RuntimeSetupError(f"ERROR: {exc}") from exc
         print(f"Layout model loaded:      {layout_descriptor} (device={device})")  # noqa: T201  # CLI output
     elif policy.layout_configured:
-        print("Layout detection skipped (--no-reorg).")  # noqa: T201  # CLI output
+        print("Layout detection skipped (--no-reorganization).")  # noqa: T201  # CLI output
     else:
         print("Layout detection disabled (--layout-backend none).")  # noqa: T201  # CLI output
 

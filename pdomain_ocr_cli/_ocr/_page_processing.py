@@ -138,7 +138,7 @@ def _reorganize_page(
         for line in format_noise_drop_warning(
             list(dropped_words),
             image_name,
-            diagnostic_flag_name="--save-json --save-reorganize-diagnostics",
+            diagnostic_flag_name="--save-json --save-reorganization-diagnostics",
         ):
             _ = sys.stderr.write(f"{line}\n")
 

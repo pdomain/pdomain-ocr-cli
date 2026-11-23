@@ -149,7 +149,7 @@ def test_startup_loads_layout_from_selected_source(
         "default": [],
         "local": ["--local-layout-dir", "checkpoints"],
         "hub": ["--hf-layout-repo", "owner/model"],
-        "skipped": ["--hf-layout-repo", "owner/model", "--no-reorg"],
+        "skipped": ["--hf-layout-repo", "owner/model", "--no-reorganization"],
     }
     monkeypatch.setattr(
         sys,

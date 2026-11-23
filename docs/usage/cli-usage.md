@@ -132,7 +132,7 @@ See [model sources and trust checks](../architecture/cli-orchestration.md#trust-
 ## Layout detection
 
 Layout detection helps place captions, marginal notes, and page numbers in
-reading order. `--no-reorg` skips layout unless you request
+reading order. `--no-reorganization` skips layout unless you request
 `--extract-illustrations` for crops.
 See [how layout-aware OCR works](../architecture/layout-aware-ocr.md).
 
@@ -173,24 +173,26 @@ pdomain-ocr --no-illustration-placeholders page.png
 
 ## Reorganize controls
 
-Reorganization puts OCR text in reading order. Use `--no-reorg` for raw OCR.
-Use `--validate-reorg` to warn about missing words after reorganization.
+Reorganization puts OCR text in reading order. Use `--no-reorganization` to
+keep the original OCR reading order in text and JSON. Use
+`--validate-reorganization` to warn about missing words after reorganization.
 
 ```sh
-pdomain-ocr --no-reorg page.png
-pdomain-ocr --validate-reorg page.png
-pdomain-ocr --save-json --save-reorganize-diagnostics page.png
-pdomain-ocr --experimental-drop-layout-words page.png
+pdomain-ocr --no-reorganization --save-json page.png
+pdomain-ocr --validate-reorganization page.png
+pdomain-ocr --save-json --save-reorganization-diagnostics page.png
+pdomain-ocr --experimental-drop-figure-words page.png
 pdomain-ocr --layout-debug page.png
 pdomain-ocr --layout-debug --layout-debug-dir debug/ page.png
 ```
 
-With `--save-json`, diagnostics save three text and JSON pairs for each page.
+Use `--save-reorganization-diagnostics` with `--save-json` to save three
+text and JSON pairs for each reorganized page.
 The regular pair contains the final text and document. The `.pure-ocr` pair
 shows raw OCR, and the `.post-noise` pair shows the text after noise removal
-and before reorganization. The old `--save-pre-reorg-json` alias still works.
+and before reorganization.
 
-`--experimental-drop-layout-words` (also `--edl`) allows removal of OCR words
+`--experimental-drop-figure-words` allows removal of OCR words
 inside figures. The default keeps every word. This flag keeps footnotes, headers,
 footers, and abandoned regions. See the [layout behavior and related flags](../architecture/layout-aware-ocr.md#related-flags).
 
@@ -198,7 +200,7 @@ footers, and abandoned regions. See the [layout behavior and related flags](../a
 
 When figure-noise removal drops words, the CLI always prints the page name,
 the count, and a sample of dropped words to stderr. Rerun with
-`--save-json --save-reorganize-diagnostics` to compare the three snapshots.
+`--save-json --save-reorganization-diagnostics` to compare the three snapshots.
 
 ## JSON Contract
 
@@ -215,7 +217,7 @@ pdomain-ocr --version
 # Skip the background GitHub-tag check (offline runs, locked-down
 # networks, or just to silence the upgrade notice).
 # Can also be set persistently: export PD_OCR_NO_UPDATE_CHECK=1
-pdomain-ocr --no-update-check page.png
+pdomain-ocr --no-auto-update-check page.png
 
 # Built-in help — authoritative listing of every flag
 pdomain-ocr --help
@@ -271,9 +273,9 @@ The CLI warns and continues when an option has no effect.
 
 | Option | When it has no effect |
 | --- | --- |
-| `--save-reorganize-diagnostics` | With `--no-reorg` or without `--save-json`. |
-| `--validate-reorg`, `--experimental-drop-layout-words`, `--no-illustration-placeholders` | With `--no-reorg`. |
-| `--layout-debug` | With `--layout-backend none` or `--no-reorg`. |
+| `--save-reorganization-diagnostics` | With `--no-reorganization` or without `--save-json`. |
+| `--validate-reorganization`, `--experimental-drop-figure-words`, `--no-illustration-placeholders` | With `--no-reorganization`. |
+| `--layout-debug` | With `--layout-backend none` or `--no-reorganization`. |
 | `--layout-debug-dir` | When the layout debug report is disabled. |
 
 ## Automatic update checks
@@ -293,26 +295,29 @@ or `auto_check = false` in `update.toml`.
 - Windows uses `%APPDATA%\pdomain-ocr\`.
 
 `PD_OCR_AUTO_UPDATE_CHECK=1` or `0` takes precedence over the saved setting.
-`--no-update-check` and `PD_OCR_NO_UPDATE_CHECK=1` always turn off automatic
-checks. Run `pdomain-ocr update --check` to check on demand.
+Use `--no-auto-update-check` to turn off automatic checks for one run.
+`PD_OCR_NO_UPDATE_CHECK=1` turns off automatic checks for all runs that
+inherit it. Run `pdomain-ocr update --check` to check on demand.
 
 ## Full flag table
+
+Use full long option names. The CLI also accepts `-h`, `-r`, and `-o`.
 
 ### Input and output flags
 
 | Flag | Aliases | Default | Purpose |
 | --- | --- | --- | --- |
-| `--recursive` | `-r`, `-R` | off | Recurse into subdirectories of input dirs. |
+| `--recursive` | `-r` | off | Recurse into subdirectories of input dirs. |
 | `--output-dir DIR` | `-o` | input's dir | Where `.txt` files, JSON files, and illustration crops are written. |
-| `--save-json` | | off | Write the OCR document as `<image>.json`. With `--no-reorg`, the document contains raw OCR. |
+| `--save-json` | | off | Write the OCR document as `<image>.json`. With `--no-reorganization`, the document contains raw OCR. |
 | `--extract-illustrations` | | off | Crop figure, decoration, and table regions. Requires an enabled layout backend. |
 
 ### Text normalization flags
 
 | Flag | Aliases | Default | Purpose |
 | --- | --- | --- | --- |
-| `--straight-quotes` | `-sq` | off | Convert curly quotes to straight ASCII quotes. |
-| `--em-dash-to-double-hyphen` | `-ed` | off | Convert em dashes to `--`. |
+| `--straight-quotes` | | off | Convert curly quotes to straight ASCII quotes. |
+| `--em-dash-to-double-hyphen` | | off | Convert em dashes to `--`. |
 
 ### OCR models and batching
 
@@ -334,18 +339,18 @@ checks. Run `pdomain-ocr update --check` to check on demand.
 | `--local-layout-dir DIR` | | — | Load custom PP-DocLayout weights offline from an existing directory. |
 | `--hf-layout-repo REPO_ID` | | — | Load the latest PP-DocLayout weights from a Hugging Face repo and opt in to trusting its checkpoint. |
 | `--layout-confidence THRESHOLD` | | `0.5` | Region-confidence threshold (0..1). |
-| `--no-reorg` | | off | Emit raw OCR and skip layout detection unless illustration extraction needs it. |
-| `--no-illustration-placeholders` | | off | Suppress empty figure / decoration / table placeholder blocks in the reorganized output. Caption text is preserved. No effect with `--no-reorg`. |
+| `--no-reorganization` | | off | Emit raw OCR and skip layout detection unless illustration extraction needs it. |
+| `--no-illustration-placeholders` | | off | Suppress empty figure / decoration / table placeholder blocks in the reorganized output. Caption text is preserved. No effect with `--no-reorganization`. |
 
 ### Diagnostics and experiments
 
 | Flag | Aliases | Default | Purpose |
 | --- | --- | --- | --- |
-| `--validate-reorg` | | off | Warn if reorganize drops any OCR words. |
-| `--save-reorganize-diagnostics` | `--save-pre-reorg-json` | off | Save the raw OCR and post-noise snapshots as JSON and text. Requires `--save-json` and reorganization. |
+| `--validate-reorganization` | | off | Warn if reorganization drops any OCR words. |
+| `--save-reorganization-diagnostics` | | off | Save the raw OCR and post-noise snapshots as JSON and text. Requires `--save-json` and reorganization. |
 | `--layout-debug` | | off | Write layout debug text. Requires reorganization and an enabled layout backend. |
 | `--layout-debug-dir DIR` | | output dir | Choose where `--layout-debug` writes its reports. |
-| `--experimental-drop-layout-words` | `--edl` | off | Allow reorganization to remove OCR words inside figures. |
+| `--experimental-drop-figure-words` | | off | Allow reorganization to remove OCR words inside figures. |
 
 ### General
 
@@ -353,4 +358,4 @@ checks. Run `pdomain-ocr update --check` to check on demand.
 | --- | --- | --- | --- |
 | `--help` | `-h` | — | Show help and exit. |
 | `--version` | | — | Print version and exit. |
-| `--no-update-check` | | off | Turn off automatic update checks for this run. |
+| `--no-auto-update-check` | | off | Turn off automatic update checks for this run. |

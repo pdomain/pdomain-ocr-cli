@@ -21,8 +21,10 @@ Supersedes:
 
 `pdomain_ocr_cli.ocr_to_txt.main()` is the console entry point that the updater
 verifies. The launcher dispatches commands, prepares the OCR run, and reports
-its final status. The private `_ocr` package contains the model, batch, page,
-and artifact modules described below.
+its final status. Positional page inputs start OCR. Flags choose options for
+that run. The launcher dispatches `download-models`, `update`, and `uninstall`
+as separate maintenance commands. The private `_ocr` package contains the
+model, batch, page, and artifact modules described below.
 
 1. `_cli_args` defines the command-line options, validates their values, and
    converts parsed arguments to typed settings. OCR and `download-models`
@@ -129,6 +131,13 @@ checkpoint that is not a plain state dict of tensors.
 installed package for any `torch.load` without `weights_only=True`, checks that
 a pickled object is refused at load time, and checks that the CLI passes no
 `torch_load` override.
+
+The layout source flags require PP-DocLayout. `--local-layout-dir` loads an
+existing directory in offline mode and skips layout prefetch. A directory
+that disappears during startup produces a local error. `--hf-layout-repo`
+opts in to trusting a custom Hub checkpoint and prefetches its latest weights.
+The parser rejects a Hub ID that also names a local path. See the
+[layout options](../usage/cli-usage.md#layout-detection).
 
 The startup notices cover updates and GPU availability. Automatic update
 checks run only when enabled through the environment or saved preference. The update check stays silent on failure unless
@@ -256,3 +265,10 @@ in `tests/test_main_errors.py`, recovery ranking in `_artifacts.py`, and
 `test_single_image_compat_keeps_rotation_degrees` in
 `tests/test_upright_layout.py`. The worktree baseline at `10cbac7` passed
 `just test` with 522 tests, 16 skipped, and 100% configured coverage.
+
+At `bb50564`, the layout source change passed `just ci` with 915 tests and
+100% configured coverage. `tests/test_parse_args.py` covers incompatible
+source flags and invalid paths. `tests/test_runtime.py` covers source-specific
+loader options and paths that disappear during startup. An offline CPU run
+of `tests/fixtures/title_page_001.png` produced the same text with the default
+layout model and its local snapshot.

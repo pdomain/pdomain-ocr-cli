@@ -28,72 +28,71 @@ def _argv(*args: str) -> AbstractContextManager[object]:
     return patch("sys.argv", ["pdomain-ocr", *args])
 
 
-def test_help_groups_options_by_task(capsys: pytest.CaptureFixture[str]) -> None:
-    with _argv("--help"), pytest.raises(SystemExit) as exc:
+_HELP_OPTIONS = {
+    "Inputs and outputs": {
+        "--recursive",
+        "-r",
+        "--output-dir",
+        "-o",
+        "--save-json",
+        "--extract-illustrations",
+    },
+    "Text normalization": {"--straight-quotes", "--em-dash-to-double-hyphen"},
+    "OCR models and batching": {
+        "--hf-repo",
+        "--hf-revision",
+        "--hf-detection-file",
+        "--hf-recognition-file",
+        "--local-detection-file",
+        "--local-recognition-file",
+        "--batch-pages",
+    },
+    "Page layout and reading order": {
+        "--layout-backend",
+        "--local-layout-dir",
+        "--hf-layout-repo",
+        "--layout-confidence",
+        "--no-reorganization",
+        "--no-illustration-placeholders",
+    },
+    "Diagnostics and experiments": {
+        "--validate-reorganization",
+        "--save-reorganization-diagnostics",
+        "--layout-debug",
+        "--layout-debug-dir",
+        "--experimental-drop-figure-words",
+    },
+    "General": {"-h", "--help", "--version", "--no-auto-update-check"},
+}
+
+
+@pytest.mark.parametrize("flag", ["--help", "-h"])
+def test_help_groups_options_by_task(flag: str, capsys: pytest.CaptureFixture[str]) -> None:
+    with _argv(flag), pytest.raises(SystemExit) as exc:
         parse_args()
 
     assert exc.value.code == 0
     help_text = capsys.readouterr().out
     sections = re.split(r"^([A-Z].*):$", help_text, flags=re.MULTILINE)
-    assert sections[1::2] == [
-        "Inputs and outputs",
-        "Text normalization",
-        "OCR models and batching",
-        "Page layout and reading order",
-        "Diagnostics and experiments",
-        "General",
-        "Maintenance commands",
-    ]
-    inputs, normalization, models, layout, diagnostics, general, maintenance = sections[2::2]
-    assert all(option in inputs for option in ("IMAGE_OR_DIR", "--recursive", "--output-dir"))
-    assert "--straight-quotes" in normalization
-    assert all(
-        option in models
-        for option in (
-            "--hf-repo REPO_ID",
-            "--hf-revision REVISION",
-            "--hf-detection-file PATH",
-            "--hf-recognition-file PATH",
-            "--local-detection-file PT_FILE",
-            "--local-recognition-file PT_FILE",
-            "--batch-pages",
-        )
-    )
-    assert all(
-        option in layout
-        for option in (
-            "--layout-backend",
-            "--local-layout-dir DIR",
-            "--hf-layout-repo REPO_ID",
-            "--layout-confidence",
-        )
-    )
-    assert "opts in" in layout
-    assert "--no-reorg" in layout
-    assert "--experimental-drop-layout-words" in diagnostics
-    assert "--version" in general
-    assert all(command in maintenance for command in ("download-models", "update", "uninstall"))
-
-    option_tokens = set(help_text.replace(",", " ").split())
-    assert {"-h", "-o", "-r"} <= option_tokens
-    assert option_tokens.isdisjoint(
-        {
-            "-R",
-            "-d",
-            "-g",
-            "-sq",
-            "-ed",
-            "--edl",
-            "--save-pre-reorg-json",
-            "--model-version",
-            "--det-filename",
-            "--reco-filename",
-            "--detection",
-            "--recognition",
-            "--layout-model",
-            "--layout-checkpoint",
+    assert sections[1::2] == [*_HELP_OPTIONS, "Maintenance commands"]
+    groups = dict(zip(sections[1::2], sections[2::2], strict=True))
+    for title, expected in _HELP_OPTIONS.items():
+        declarations = re.findall(r"^  (-\S.*)$", groups[title], flags=re.MULTILINE)
+        options = {
+            option
+            for declaration in declarations
+            for option in re.split(r"[, ]+", declaration.split("  ", maxsplit=1)[0])
+            if option.startswith("-")
         }
-    )
+        assert options == expected, title
+    assert re.search(r"^  IMAGE_OR_DIR\b", groups["Inputs and outputs"], flags=re.MULTILINE)
+    assert "opts in" in groups["Page layout and reading order"]
+    assert re.findall(r"^  pdomain-ocr (\S+)", groups["Maintenance commands"], re.MULTILINE) == [
+        "download-models",
+        "update",
+        "update",
+        "uninstall",
+    ]
 
 
 def test_defaults_with_single_input():
@@ -138,23 +137,21 @@ def test_multiple_inputs_collected():
     assert args.inputs == ["a.png", "b.png", "dir/"]
 
 
-@pytest.mark.parametrize("flag", ["-r", "-R", "--recursive"])
-def test_recursive_aliases(flag):
+@pytest.mark.parametrize("flag", ["-r", "--recursive"])
+def test_recursive_aliases(flag: str) -> None:
     with _argv(flag, "imgs/"):
         args = parse_args()
     assert args.recursive is True
 
 
-@pytest.mark.parametrize("flag", ["-sq", "--straight-quotes"])
-def test_straight_quotes_aliases(flag):
-    with _argv(flag, "page.png"):
+def test_straight_quotes_flag() -> None:
+    with _argv("--straight-quotes", "page.png"):
         args = parse_args()
     assert args.straight_quotes is True
 
 
-@pytest.mark.parametrize("flag", ["-ed", "--em-dash-to-double-hyphen"])
-def test_em_dash_aliases(flag):
-    with _argv(flag, "page.png"):
+def test_em_dash_flag() -> None:
+    with _argv("--em-dash-to-double-hyphen", "page.png"):
         args = parse_args()
     assert args.em_dash_to_double_hyphen is True
 
@@ -237,13 +234,6 @@ def test_hf_layout_source_rejects_shadowing_directory(
     assert args.local_layout_dir == checkpoint
 
 
-def test_layout_checkpoint_option_is_removed(capsys: pytest.CaptureFixture[str]) -> None:
-    with _argv("--layout-checkpoint", "owner/model", "page.png"), pytest.raises(SystemExit) as exc:
-        parse_args()
-    assert exc.value.code == 2
-    assert "unrecognized arguments: --layout-checkpoint" in capsys.readouterr().err
-
-
 def test_layout_confidence_parsed_as_float():
     with _argv("--layout-confidence", "0.25", "page.png"):
         args = parse_args()
@@ -279,46 +269,25 @@ def test_output_dir_alias_long():
     assert args.output_dir == "out/"
 
 
-def test_save_json_and_reorganize_diagnostics_flag_new_name():
-    with _argv("--save-json", "--save-reorganize-diagnostics", "page.png"):
+def test_save_reorganization_diagnostics_flag() -> None:
+    with _argv("--save-json", "--save-reorganization-diagnostics", "page.png"):
         args = parse_args()
     assert args.save_json is True
     assert args.save_reorganize_diagnostics is True
 
 
-def test_save_json_and_pre_reorg_alias_still_accepted():
-    """The old --save-pre-reorg-json name maps to save_reorganize_diagnostics."""
-    with _argv("--save-json", "--save-pre-reorg-json", "page.png"):
-        args = parse_args()
-    assert args.save_json is True
-    assert args.save_reorganize_diagnostics is True
-
-
-def test_no_reorg_and_validate_reorg_independent():
-    with _argv("--no-reorg", "--validate-reorg", "page.png"):
+def test_reorganization_flags_are_independent() -> None:
+    with _argv("--no-reorganization", "--validate-reorganization", "page.png"):
         args = parse_args()
     assert args.no_reorg is True
     assert args.validate_reorg is True
 
 
-def test_experimental_drop_layout_words_flag():
+def test_experimental_drop_figure_words_flag() -> None:
     """Parsed when present; defaults False (verified in test_defaults_with_single_input)."""
-    with _argv("--experimental-drop-layout-words", "page.png"):
+    with _argv("--experimental-drop-figure-words", "page.png"):
         args = parse_args()
     assert args.experimental_drop_layout_words is True
-
-
-@pytest.mark.parametrize("flag", ["--experimental-drop-layout-words", "--edl"])
-def test_experimental_drop_layout_words_aliases(flag):
-    """Double dashes keep the alias distinct from combined short flags."""
-    with _argv(flag, "page.png"):
-        args = parse_args()
-    assert args.experimental_drop_layout_words is True
-    # Sanity: every other flag still has its default value, so the alias
-    # only flips the one attribute it's wired to.
-    assert args.no_reorg is False
-    assert args.save_json is False
-    assert args.validate_reorg is False
 
 
 def test_extract_illustrations_flag():
@@ -354,33 +323,54 @@ def test_local_pt_model_paths() -> None:
 
 
 @pytest.mark.parametrize(
-    ("option", "value"),
+    "option",
     [
-        ("--model-version", "v1"),
-        ("--det-filename", "alt/det.pt"),
-        ("--reco-filename", "alt/rec.pt"),
-        ("--detection", "det.pt"),
-        ("--recognition", "rec.pt"),
-        ("--layout-model", "none"),
-        ("-d", "det.pt"),
-        ("-g", "rec.pt"),
-        ("--hf-revisio", "v1"),
-        ("--hf-detection-fil", "alt/det.pt"),
-        ("--hf-recognition-fil", "alt/rec.pt"),
-        ("--local-detection-fil", "det.pt"),
-        ("--local-recognition-fil", "rec.pt"),
-        ("--layout-backen", "none"),
-        ("--layout-checkpoin", "org/layout"),
+        "-R",
+        "-d",
+        "-g",
+        "-sq",
+        "-ed",
+        "--edl",
+        "--save-pre-reorg-json",
+        "--model-version",
+        "--det-filename",
+        "--reco-filename",
+        "--detection",
+        "--recognition",
+        "--layout-model",
+        "--layout-checkpoint",
+        "--no-reorg",
+        "--validate-reorg",
+        "--save-reorganize-diagnostics",
+        "--experimental-drop-layout-words",
+        "--no-update-check",
     ],
 )
-def test_noncanonical_model_flags_are_rejected(
-    option: str, value: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with _argv("page.png", option, value), pytest.raises(SystemExit) as exc:
+def test_removed_options_are_rejected(option: str, capsys: pytest.CaptureFixture[str]) -> None:
+    with _argv("page.png", option), pytest.raises(SystemExit) as exc:
         parse_args()
 
     assert exc.value.code == 2
     assert f"unrecognized arguments: {option}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    sorted(
+        option[:-1]
+        for group in _HELP_OPTIONS.values()
+        for option in group
+        if option.startswith("--")
+    ),
+)
+def test_long_option_abbreviations_are_rejected(
+    prefix: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with _argv("page.png", prefix), pytest.raises(SystemExit) as exc:
+        parse_args()
+
+    assert exc.value.code == 2
+    assert f"unrecognized arguments: {prefix}" in capsys.readouterr().err
 
 
 def test_hf_repo_and_revision() -> None:

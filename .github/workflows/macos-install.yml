@@ -74,7 +74,9 @@ jobs:
           PY
 
       - name: OCR the 20-word test page
-        run: pdomain-ocr --no-update-check --output-dir ocr-out tests/fixtures/known_good_page.png
+        env:
+          PD_OCR_NO_UPDATE_CHECK: "1"
+        run: pdomain-ocr --output-dir ocr-out tests/fixtures/known_good_page.png
 
       # This proves the install runs OCR; it is not an OCR quality test.
       # known_good_page.png is the GUI's 20-word drawn test page. The run

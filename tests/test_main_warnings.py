@@ -30,7 +30,7 @@ def test_main_noise_drop_warning_always_fires(
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "-o",
@@ -45,7 +45,7 @@ def test_main_noise_drop_warning_always_fires(
     assert '"bar"' in err
     assert '"baz"' in err
     # Hint references the current flag name (plus --save-json which it requires).
-    assert "--save-reorganize-diagnostics" in err
+    assert "--save-reorganization-diagnostics" in err
 
 
 def test_main_noise_drop_warning_silent_with_zero_count(
@@ -72,7 +72,7 @@ def test_main_noise_drop_warning_silent_with_zero_count(
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "-o",
@@ -83,7 +83,7 @@ def test_main_noise_drop_warning_silent_with_zero_count(
     err = capsys.readouterr().err
     assert "look like figure-internal noise" not in err
     assert "dropped 0 word(s)" not in err
-    assert "--save-reorganize-diagnostics to write the full" not in err
+    assert "--save-reorganization-diagnostics to write the full" not in err
     assert (out / "page.txt").read_text() == "POST-REORG TEXT"
 
 
@@ -96,7 +96,7 @@ def test_main_pinned_default_has_no_model_trust_warning(
     mock_heavy_deps()
     img, out = single_image
 
-    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
+    run_main("--no-auto-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     err = capsys.readouterr().err
     assert "mutable latest OCR model revision" not in err
@@ -110,7 +110,7 @@ def test_main_explicit_latest_model_version_prints_trust_warning_once(
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "none",
         "--hf-revision",
@@ -135,13 +135,19 @@ def test_main_explicit_latest_model_version_prints_trust_warning_once(
 _WARN_CASES = [
     (
         "no_reorg+save_diag",  # B3.1
-        ["--layout-backend", "none", "--no-reorg", "--save-json", "--save-reorganize-diagnostics"],
-        ["--no-reorg", "--save-reorganize-diagnostics"],
+        [
+            "--layout-backend",
+            "none",
+            "--no-reorganization",
+            "--save-json",
+            "--save-reorganization-diagnostics",
+        ],
+        ["--no-reorganization", "--save-reorganization-diagnostics"],
     ),
     (
         "no_reorg+validate_reorg",  # B3.2
-        ["--layout-backend", "none", "--no-reorg", "--validate-reorg"],
-        ["--no-reorg", "--validate-reorg"],
+        ["--layout-backend", "none", "--no-reorganization", "--validate-reorganization"],
+        ["--no-reorganization", "--validate-reorganization"],
     ),
     (
         "layout_none+layout_debug",  # B3.3
@@ -155,18 +161,18 @@ _WARN_CASES = [
     ),
     (
         "no_reorg+experimental_drop_layout_words",  # B15
-        ["--layout-backend", "none", "--no-reorg", "--experimental-drop-layout-words"],
-        ["--no-reorg", "--experimental-drop-layout-words"],
+        ["--layout-backend", "none", "--no-reorganization", "--experimental-drop-figure-words"],
+        ["--no-reorganization", "--experimental-drop-figure-words"],
     ),
     (
         "save_reorg_diag_without_save_json",  # B16
-        ["--layout-backend", "none", "--save-reorganize-diagnostics"],
-        ["--save-reorganize-diagnostics", "--save-json"],
+        ["--layout-backend", "none", "--save-reorganization-diagnostics"],
+        ["--save-reorganization-diagnostics", "--save-json"],
     ),
     (
         "no_illustration_placeholders+no_reorg",  # original omitted --layout-backend none
-        ["--no-reorg", "--no-illustration-placeholders"],
-        ["--no-illustration-placeholders", "--no-reorg"],
+        ["--no-reorganization", "--no-illustration-placeholders"],
+        ["--no-illustration-placeholders", "--no-reorganization"],
     ),
 ]
 
@@ -183,7 +189,7 @@ def test_main_silent_no_op_warns(
     img, out = single_image
     flags = [str(tmp_path / "debug") if f == "DEBUG_DIR" else f for f in flags]
     mock_heavy_deps()
-    run_main("--no-update-check", *flags, "-o", str(out), str(img))
+    run_main("--no-auto-update-check", *flags, "-o", str(out), str(img))
     err = capsys.readouterr().err
     for sub in expected:
         assert sub in err
@@ -193,10 +199,10 @@ def test_main_silent_no_op_warns(
 def test_main_no_reorg_with_layout_debug_warns_and_suppresses_success_path(
     mock_heavy_deps, run_main, single_image, capsys, tmp_path
 ):
-    """B9: ``--no-reorg --layout-debug`` is a silent no-op.
+    """B9: ``--no-reorganization --layout-debug`` is a silent no-op.
 
     The layout-debug report is written from inside ``Page.reorganize_page``,
-    which never runs under ``--no-reorg``. The CLI must (a) emit a stderr
+    which never runs under ``--no-reorganization``. The CLI must (a) emit a stderr
     warning so users understand the flag is ignored, and (b) suppress the
     misleading ``layout-debug: <path>`` segment on the success line that
     points at a file that was never written.
@@ -207,8 +213,8 @@ def test_main_no_reorg_with_layout_debug_warns_and_suppresses_success_path(
     debug_dir_file.write_text("file, not directory", encoding="utf-8")
 
     run_main(
-        "--no-update-check",
-        "--no-reorg",
+        "--no-auto-update-check",
+        "--no-reorganization",
         "--layout-debug",
         "--layout-debug-dir",
         str(debug_dir_file),
@@ -219,7 +225,7 @@ def test_main_no_reorg_with_layout_debug_warns_and_suppresses_success_path(
 
     captured = capsys.readouterr()
     err = captured.err
-    assert "--no-reorg" in err
+    assert "--no-reorganization" in err
     assert "--layout-debug" in err
     assert "warning" in err.lower()
     # Success line must not falsely advertise a layout-debug artifact.
@@ -243,7 +249,7 @@ def test_main_layout_debug_announces_artifact_on_success_line(
     img, out = single_image
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-debug",
         "-o",
         str(out),
@@ -261,11 +267,11 @@ def test_main_plain_no_reorg_skips_default_layout_loading(
     img, out = single_image
 
     def fail_layout_load(args, device):
-        raise AssertionError("layout should not load for plain --no-reorg")
+        raise AssertionError("layout should not load for plain --no-reorganization")
 
     monkeypatch.setattr(_runtime, "load_layout_detector", fail_layout_load)
 
-    run_main("--no-update-check", "--no-reorg", "-o", str(out), str(img))
+    run_main("--no-auto-update-check", "--no-reorganization", "-o", str(out), str(img))
 
     assert (out / "page.txt").read_text() == "FAKE OCR TEXT"
 
@@ -279,7 +285,7 @@ def test_main_recovers_output_left_by_an_interrupted_run(
     backup = out / f".page.txt.{'a' * 32}.bak"
     backup.write_text("old", encoding="utf-8")
 
-    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
+    run_main("--no-auto-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     err = capsys.readouterr().err
     assert "WARNING: restored" in err
@@ -303,7 +309,7 @@ def test_main_warns_when_old_backup_cannot_be_removed(
 
     monkeypatch.setattr(Path, "unlink", unlink)
 
-    run_main("--no-update-check", "--layout-backend", "none", "-o", str(out), str(img))
+    run_main("--no-auto-update-check", "--layout-backend", "none", "-o", str(out), str(img))
 
     err = capsys.readouterr().err
     assert "WARNING: could not remove old backup" in err

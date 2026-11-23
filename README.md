@@ -25,7 +25,7 @@ plain OCR:
   Captions stay with their figures, running titles and page numbers stay
   at the top, and sidenotes stay separate from the paragraphs they sit
   next to. By default, `pdomain-ocr` drops no OCR words. The opt-in flag
-  `--experimental-drop-layout-words` (`--edl`) lets it drop noise found
+  `--experimental-drop-figure-words` lets it drop noise found
   inside figures, and it always prints a warning when that happens. More
   in
   [docs/architecture/layout-aware-ocr.md](docs/architecture/layout-aware-ocr.md).

@@ -134,7 +134,7 @@ def apply_text_normalizations(
     straight_quotes: bool,
     em_dash_to_double_hyphen: bool,
 ) -> str:
-    """Apply the user-selected ``--straight-quotes`` / ``-ed`` cleanups.
+    """Apply ``--straight-quotes`` and ``--em-dash-to-double-hyphen`` when selected.
 
     Tolerates a ``None`` page text (the OCR engine may yield no text on a
     blank page) by returning ``""``.

@@ -27,6 +27,11 @@ The installers can save an opt-in preference and cache the default
 detection, recognition, and layout models. The model skip flags defer
 downloads.
 
+OCR takes page files and directories directly. Use `--local-layout-dir` to
+load layout weights offline or `--hf-layout-repo` to fetch weights from a
+Hugging Face repository you trust. The [CLI guide](../usage/cli-usage.md)
+lists the current option names and short forms.
+
 The [dependency lock](../../uv.lock) records the versions used in development.
 Fresh installations may resolve newer compatible patches from the pdomain
 package index. The CLI accepts `pdomain-book-tools>=0.31.3,<0.32`.

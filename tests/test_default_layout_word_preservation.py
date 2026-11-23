@@ -1,7 +1,7 @@
 """Default layout reorganization keeps every OCR word.
 
 DocTR and PP-DocLayout are mocked. A drop is allowed only when
-``--experimental-drop-layout-words`` is on.
+``--experimental-drop-figure-words`` is on.
 """
 
 from __future__ import annotations
@@ -132,7 +132,7 @@ def _run(
     monkeypatch.setattr(_runtime, "create_runtime_session", lambda _det, _reco: session)
     detector = _FixedLayout(layout if layout is not None else _figure_layout())
     monkeypatch.setattr(_runtime, "load_layout_detector", lambda _args, _device: detector)
-    run_main("--no-update-check", *extra_args, "-o", str(out), str(image))
+    run_main("--no-auto-update-check", *extra_args, "-o", str(out), str(image))
     assert detector.calls == 1
 
 
@@ -179,7 +179,7 @@ def test_experimental_drop_layout_words_may_drop_figure_words(
         image,
         out,
         page,
-        "--experimental-drop-layout-words",
+        "--experimental-drop-figure-words",
     )
 
     remaining = _counts(page)
@@ -280,7 +280,7 @@ def test_default_layout_keeps_text_and_position_of_every_word(
     page, layout = scene()
     before = _word_identities(page)
 
-    _run(monkeypatch, run_main, image, out, page, "--validate-reorg", layout=layout)
+    _run(monkeypatch, run_main, image, out, page, "--validate-reorganization", layout=layout)
 
     assert _word_identities(page) == before
     assert "reorganize dropped" not in capsys.readouterr().err

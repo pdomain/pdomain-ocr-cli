@@ -29,7 +29,7 @@ with the OCR models. An OCR run fetches any missing files.
 [Installation and updates](installation-and-updates.md) explains the cache
 path and prefetch behavior.
 
-Plain `--no-reorg` skips both `Page.reorganize_page()` and layout
+Plain `--no-reorganization` skips both `Page.reorganize_page()` and layout
 detection. The only exception is `--extract-illustrations`, which still
 requires layout regions to discover crop boxes.
 
@@ -147,35 +147,29 @@ just test-layout-integration
 The fast suite's `tests/test_default_layout_word_preservation.py` mocks DocTR
 and PP-DocLayout and checks that default layout reorganization keeps every OCR
 word as a multiset. It also checks that
-`--experimental-drop-layout-words` is the only switch that may drop figure
+`--experimental-drop-figure-words` is the only switch that may drop figure
 words.
 
 ## Related flags
 
-These aren't layout-specific but interact with the reorganize step that
-consumes layout output:
-
-- `--no-reorg` — skip `reorganize_page()` entirely; emit raw OCR. Layout
-  detection is skipped too unless `--extract-illustrations` needs it for
-  crop discovery.
-- `--save-reorganize-diagnostics` — with `--save-json`, also writes
-  `<image>.pure-ocr.json` + `.txt` (literal OCR output) and
-  `<image>.post-noise.json` + `.txt` (state after figure-noise removal,
-  before reorg). Six files per page in total when combined with the
-  regular `--save-json` post-reorganize pair. Old alias:
-  `--save-pre-reorg-json`. Useful when comparing pipeline output to raw
-  OCR or auditing the noise-drop step.
-- `--validate-reorg` — warn (don't fail) if reorganize drops any words.
-- _Always-on noise-drop warning_ — when reorganize drops figure-internal
-  noise words, the CLI prints a warning to stderr identifying the page,
-  the count, a sample of the dropped tokens, and a re-run hint pointing
-  at `--save-json --save-reorganize-diagnostics` for the full diagnostic
-  bundle. There is no flag to silence it.
-- `--experimental-drop-layout-words` (alias: `--edl`) — gates BOTH
-  figure-internal drop steps (Layout-2b and B2). Default OFF preserves
-  every OCR word; the always-on warning's count is then 0 and the
-  warning does not fire. Footnote / header / footer / abandoned
-  regions are NEVER dropped, regardless of this flag.
+- `--no-reorganization` skips `reorganize_page()` and emits raw OCR as text
+  and, if requested, JSON. `--extract-illustrations` still runs the layout
+  detector to find crop boxes.
+- `--save-reorganization-diagnostics` saves two additional text and JSON
+  pairs when reorganization and `--save-json` are enabled. The
+  `<image>.pure-ocr` pair contains raw OCR. The `<image>.post-noise` pair
+  contains OCR after figure-noise removal and before reorganization. These
+  four files plus the regular text and JSON pair let you audit each step.
+- `--validate-reorganization` warns about words lost during reorganization
+  and still writes the output.
+- When reorganization drops figure-internal words, the CLI always warns on
+  stderr. The warning includes the page, dropped word count, a sample,
+  and the command options for the diagnostic files
+  (`--save-json --save-reorganization-diagnostics`).
+- `--experimental-drop-figure-words` enables both figure-internal word
+  removal steps (Layout-2b and B2). The default preserves every OCR word,
+  so no drop warning fires. Footnote, header, footer, and abandoned-region
+  words survive even with the flag enabled.
 
 ## Evidence
 

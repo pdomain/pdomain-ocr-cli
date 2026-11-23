@@ -171,9 +171,6 @@ def parse_args() -> ParsedCliArgs:
         help="Process images in subdirectories too.",
     )
     _ = input_output.add_argument(
-        "-R", dest="recursive", action="store_true", default=False, help=argparse.SUPPRESS
-    )
-    _ = input_output.add_argument(
         "--output-dir",
         "-o",
         metavar="DIR",
@@ -184,7 +181,7 @@ def parse_args() -> ParsedCliArgs:
         "--save-json",
         action="store_true",
         default=False,
-        help="Save reorganized OCR as JSON alongside the text. With --no-reorg, save raw OCR.",
+        help="Save reorganized OCR as JSON alongside the text. With --no-reorganization, save raw OCR.",
     )
     _ = input_output.add_argument(
         "--extract-illustrations",
@@ -204,20 +201,10 @@ def parse_args() -> ParsedCliArgs:
         help="Convert curly quotes to straight ASCII quotes in the text output.",
     )
     _ = normalization.add_argument(
-        "-sq", dest="straight_quotes", action="store_true", default=False, help=argparse.SUPPRESS
-    )
-    _ = normalization.add_argument(
         "--em-dash-to-double-hyphen",
         action="store_true",
         default=False,
         help="Convert em dashes to double hyphens (--) in the text output.",
-    )
-    _ = normalization.add_argument(
-        "-ed",
-        dest="em_dash_to_double_hyphen",
-        action="store_true",
-        default=False,
-        help=argparse.SUPPRESS,
     )
 
     models = p.add_argument_group("OCR models and batching")
@@ -316,7 +303,8 @@ def parse_args() -> ParsedCliArgs:
         help="Minimum layout detection confidence, from 0 to 1 (default: 0.5).",
     )
     _ = layout.add_argument(
-        "--no-reorg",
+        "--no-reorganization",
+        dest="no_reorg",
         action="store_true",
         default=False,
         help=(
@@ -336,26 +324,21 @@ def parse_args() -> ParsedCliArgs:
 
     diagnostics = p.add_argument_group("Diagnostics and experiments")
     _ = diagnostics.add_argument(
-        "--validate-reorg",
+        "--validate-reorganization",
+        dest="validate_reorg",
         action="store_true",
         default=False,
         help="Warn if reorganization drops OCR words. Output is still written.",
     )
     _ = diagnostics.add_argument(
-        "--save-reorganize-diagnostics",
+        "--save-reorganization-diagnostics",
+        dest="save_reorganize_diagnostics",
         action="store_true",
         default=False,
         help=(
             "Save pure-OCR and post-noise-removal snapshots as JSON and text. "
             "Requires --save-json and reorganization."
         ),
-    )
-    _ = diagnostics.add_argument(
-        "--save-pre-reorg-json",
-        dest="save_reorganize_diagnostics",
-        action="store_true",
-        default=False,
-        help=argparse.SUPPRESS,
     )
     _ = diagnostics.add_argument(
         "--layout-debug",
@@ -370,20 +353,14 @@ def parse_args() -> ParsedCliArgs:
         help="Write --layout-debug reports to DIR. Defaults to each image's output directory.",
     )
     _ = diagnostics.add_argument(
-        "--experimental-drop-layout-words",
+        "--experimental-drop-figure-words",
+        dest="experimental_drop_layout_words",
         action="store_true",
         default=False,
         help=(
             "Experimental. Allow reorganization to discard OCR words inside figures. "
             "By default, those words are preserved."
         ),
-    )
-    _ = diagnostics.add_argument(
-        "--edl",
-        dest="experimental_drop_layout_words",
-        action="store_true",
-        default=False,
-        help=argparse.SUPPRESS,
     )
 
     general = p.add_argument_group("General")
@@ -395,7 +372,8 @@ def parse_args() -> ParsedCliArgs:
         help="Show the installed version and exit.",
     )
     _ = general.add_argument(
-        "--no-update-check",
+        "--no-auto-update-check",
+        dest="no_update_check",
         action="store_true",
         default=False,
         help="Skip automatic update checks for this run. Also set by PD_OCR_NO_UPDATE_CHECK=1.",

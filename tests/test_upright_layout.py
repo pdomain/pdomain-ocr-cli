@@ -174,7 +174,7 @@ def test_rotated_page_layout_and_crops_use_upright_image(
     monkeypatch.setattr(_runtime, "load_illustration_deps", lambda: (cv2_fake, {"figure"}))
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
@@ -216,7 +216,7 @@ def test_unrotated_unicode_page_preserves_layout_path_and_crop_pixels(
     monkeypatch.setattr(_runtime, "load_illustration_deps", lambda: (cv2_fake, {"figure"}))
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
@@ -260,7 +260,7 @@ def test_kept_angle_orients_layout_when_no_buffer_is_stashed(
     monkeypatch.setattr(_runtime, "load_layout_detector", lambda _args, _device: detector)
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "pp-doclayout-plus-l",
         "-o",
@@ -338,7 +338,7 @@ def test_angle_only_crop_takes_the_marked_corner_from_real_pixels(
     monkeypatch.setattr(_runtime, "load_illustration_deps", lambda: (cv2_fake, {"figure"}))
 
     run_main(
-        "--no-update-check",
+        "--no-auto-update-check",
         "--layout-backend",
         "pp-doclayout-plus-l",
         "--extract-illustrations",
