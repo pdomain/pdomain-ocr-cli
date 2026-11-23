@@ -89,7 +89,7 @@ os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"] = os.environ.get(
     "OPENCV_IO_MAX_IMAGE_PIXELS", str(MAX_IMAGE_PIXELS)
 )
 
-from pdomain_ocr_cli import _cli_args, _hf_models, _runtime, _startup_notices
+from pdomain_ocr_cli import _cli_args, _hf_models, _startup_notices
 from pdomain_ocr_cli._batch_plan import (
     BatchPlanError,
     build_batch_plan,
@@ -98,17 +98,12 @@ from pdomain_ocr_cli._batch_plan import (
     collect_images as _collect_images,
 )
 from pdomain_ocr_cli._batch_run import run_batch_plan
-from pdomain_ocr_cli._hf_models import (
-    det_source_descriptor,
-    prefetch_default_models,
-    prefetch_layout_files,
-    reco_source_descriptor,
-    resolve_layout_source,
-    resolve_ocr_models,
-)
+from pdomain_ocr_cli._hf_models import prefetch_default_models
 from pdomain_ocr_cli._model_security import model_security_warnings
+from pdomain_ocr_cli._ocr_startup import load_ocr_startup
 from pdomain_ocr_cli._pipeline import validate_extract_illustrations
 from pdomain_ocr_cli._policy import build_run_policy
+from pdomain_ocr_cli._runtime import RuntimeSetupError
 from pdomain_ocr_cli._update_check import VERSION as _VERSION
 from pdomain_ocr_cli._update_check import check_for_update as _check_for_update
 
@@ -119,14 +114,11 @@ DEFAULT_RECO_FILENAME = _hf_models.DEFAULT_RECO_FILENAME
 DEFAULT_LAYOUT_MODEL = _cli_args.DEFAULT_LAYOUT_MODEL
 DEFAULT_MODEL_REVISION = _cli_args.DEFAULT_MODEL_REVISION
 parse_args = _cli_args.parse_args
+resolve_layout_source = _hf_models.resolve_layout_source
+resolve_ocr_models = _hf_models.resolve_ocr_models
 shutil = _shutil
 subprocess = _subprocess
-_create_runtime_session = _runtime.create_runtime_session
-_detect_torch_device = _runtime.detect_torch_device
 _env_truthy = _startup_notices.env_truthy
-_load_illustration_deps = _runtime.load_illustration_deps
-_load_layout_detector = _runtime.load_layout_detector
-_load_validate_word_preservation = _runtime.load_validate_word_preservation
 
 if TYPE_CHECKING:
     import threading
@@ -304,72 +296,19 @@ def _run_ocr() -> None:
     _maybe_print_gpu_nudge()
 
     try:
-        det_path, reco_path = resolve_ocr_models(args)
-    except SystemExit:
-        raise
-    except Exception as exc:  # noqa: BLE001  # normalize all resolver failures to CLI stderr
-        print(f"ERROR resolving OCR model files: {exc}", file=sys.stderr)  # noqa: T201  # CLI output
-        print("Check the local model paths or remote model source, then retry.", file=sys.stderr)  # noqa: T201
-        sys.exit(1)
-
-    layout_repo: str | None = None
-    layout_revision: str | None = None
-    layout_descriptor = ""
-    if policy.layout_needed:
-        try:
-            layout_repo, layout_revision, layout_descriptor = resolve_layout_source(args)
-            if layout_repo is not None:
-                _ = prefetch_layout_files(layout_repo, layout_revision)
-        except SystemExit:
-            raise
-        except Exception as exc:  # noqa: BLE001  # normalize all resolver failures to CLI stderr
-            print(f"ERROR resolving layout model files: {exc}", file=sys.stderr)  # noqa: T201  # CLI output
-            print("Check the layout model source and your connection, then retry.", file=sys.stderr)  # noqa: T201
-            sys.exit(1)
-
-    print("Importing deep-learning runtime (PyTorch + DocTR)...", flush=True)  # noqa: T201  # CLI output
-    device = _detect_torch_device()
-
-    print("Loading OCR models (detection + recognition)...", flush=True)  # noqa: T201  # CLI output
-    try:
-        runtime_session = _create_runtime_session(det_path, reco_path)
-    except ImportError as e:
-        print(f"ERROR: could not import OCR runtime: {e}", file=sys.stderr)  # noqa: T201  # CLI output
-        sys.exit(1)
-    except RuntimeError as e:
-        print(f"ERROR: {e}", file=sys.stderr)  # noqa: T201  # CLI output
-        sys.exit(1)
-    print(f"Detection model loaded:   {det_source_descriptor(args, det_path)} (device={device})")  # noqa: T201  # CLI output
-    print(f"Recognition model loaded: {reco_source_descriptor(args, reco_path)} (device={device})")  # noqa: T201  # CLI output
-
-    layout_detector = None
-    if policy.layout_needed:
-        print("Loading layout model...", flush=True)  # noqa: T201  # CLI output
-        try:
-            layout_detector = _load_layout_detector(args, device)
-        except (ImportError, ValueError) as e:
-            print(f"ERROR: {e}", file=sys.stderr)  # noqa: T201  # CLI output
-            sys.exit(1)
-        print(f"Layout model loaded:      {layout_descriptor} (device={device})")  # noqa: T201  # CLI output
-    elif policy.layout_configured:
-        print("Layout detection skipped (--no-reorg).")  # noqa: T201  # CLI output
-    else:
-        print("Layout detection disabled (--layout-model none).")  # noqa: T201  # CLI output
-
-    illustration_deps = _load_illustration_deps() if args.extract_illustrations else None
-
-    validate_word_preservation = (
-        _load_validate_word_preservation() if policy.validate_reorg else None
-    )
+        startup = load_ocr_startup(args, policy)
+    except RuntimeSetupError as exc:
+        print(exc, file=sys.stderr)  # noqa: T201  # CLI output
+        raise SystemExit(1) from exc
 
     result = run_batch_plan(
         batch_plan,
         args=args,
         policy=policy,
-        runtime_session=runtime_session,
-        layout_detector=layout_detector,
-        illustration_deps=illustration_deps,
-        validate_word_preservation=validate_word_preservation,
+        runtime_session=startup.runtime_session,
+        layout_detector=startup.layout_detector,
+        illustration_deps=startup.illustration_deps,
+        validate_word_preservation=startup.validate_word_preservation,
     )
     if _update_thread is not None:
         _update_thread.join(timeout=3)

@@ -14,7 +14,7 @@ import pytest
 from _fakes import FakeArray, FakePage
 from PIL import Image
 
-from pdomain_ocr_cli import _runtime, ocr_to_txt
+from pdomain_ocr_cli import _runtime
 from pdomain_ocr_cli._runtime import DefaultRuntimeSession
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -61,7 +61,7 @@ def _install_page(
         return [page]
 
     session = DefaultRuntimeSession(predictor=object(), device="cpu", runner=runner)
-    monkeypatch.setattr(ocr_to_txt, "_create_runtime_session", lambda _det, _reco: session)
+    monkeypatch.setattr(_runtime, "create_runtime_session", lambda _det, _reco: session)
 
 
 def _figure_layout() -> SimpleNamespace:
@@ -169,9 +169,9 @@ def test_rotated_page_layout_and_crops_use_upright_image(
 
     _install_page(monkeypatch, page_for_image)
     detector = _RecordingDetector(_figure_layout())
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", lambda _args, _device: detector)
+    monkeypatch.setattr(_runtime, "load_layout_detector", lambda _args, _device: detector)
     cv2_fake = _Cv2()
-    monkeypatch.setattr(ocr_to_txt, "_load_illustration_deps", lambda: (cv2_fake, {"figure"}))
+    monkeypatch.setattr(_runtime, "load_illustration_deps", lambda: (cv2_fake, {"figure"}))
 
     run_main(
         "--no-update-check",
@@ -211,9 +211,9 @@ def test_unrotated_unicode_page_preserves_layout_path_and_crop_pixels(
 
     _install_page(monkeypatch, page_for_image)
     detector = _RecordingDetector(_figure_layout())
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", lambda _args, _device: detector)
+    monkeypatch.setattr(_runtime, "load_layout_detector", lambda _args, _device: detector)
     cv2_fake = _Cv2()
-    monkeypatch.setattr(ocr_to_txt, "_load_illustration_deps", lambda: (cv2_fake, {"figure"}))
+    monkeypatch.setattr(_runtime, "load_illustration_deps", lambda: (cv2_fake, {"figure"}))
 
     run_main(
         "--no-update-check",
@@ -257,7 +257,7 @@ def test_kept_angle_orients_layout_when_no_buffer_is_stashed(
 
     _install_page(monkeypatch, page_for_image)
     detector = _RecordingDetector(SimpleNamespace(regions=[], inference_ms=1))
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", lambda _args, _device: detector)
+    monkeypatch.setattr(_runtime, "load_layout_detector", lambda _args, _device: detector)
 
     run_main(
         "--no-update-check",
@@ -333,9 +333,9 @@ def test_angle_only_crop_takes_the_marked_corner_from_real_pixels(
     left = max(0, upright_column - 1)
     region = SimpleNamespace(type="figure", confidence=0.9, T=top, B=top + 2, L=left, R=left + 2)
     detector = _RecordingDetector(SimpleNamespace(regions=[region], inference_ms=1))
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", lambda _args, _device: detector)
+    monkeypatch.setattr(_runtime, "load_layout_detector", lambda _args, _device: detector)
     cv2_fake = _Cv2()
-    monkeypatch.setattr(ocr_to_txt, "_load_illustration_deps", lambda: (cv2_fake, {"figure"}))
+    monkeypatch.setattr(_runtime, "load_illustration_deps", lambda: (cv2_fake, {"figure"}))
 
     run_main(
         "--no-update-check",

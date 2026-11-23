@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 from _fakes import FakePage
 
-from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli import _hf_models, _runtime, ocr_to_txt
 
 # ---------------------------------------------------------------------------
 # Happy paths — output files
@@ -183,7 +183,7 @@ def test_main_validate_reorg_invokes_validator(
     img, out = single_image
 
     validator = MagicMock(return_value=[])
-    monkeypatch.setattr(ocr_to_txt, "_load_validate_word_preservation", lambda: validator)
+    monkeypatch.setattr(_runtime, "load_validate_word_preservation", lambda: validator)
 
     run_main(
         "--no-update-check",
@@ -211,7 +211,7 @@ def test_main_validate_reorg_loader_called_once_across_images(
     out = imgs[0].parent / "out"
 
     loader = MagicMock(return_value=MagicMock(return_value=[]))
-    monkeypatch.setattr(ocr_to_txt, "_load_validate_word_preservation", loader)
+    monkeypatch.setattr(_runtime, "load_validate_word_preservation", loader)
 
     run_main(
         "--no-update-check",
@@ -237,8 +237,8 @@ def test_main_validate_reorg_warns_on_drops(
     img, out = single_image
 
     monkeypatch.setattr(
-        ocr_to_txt,
-        "_load_validate_word_preservation",
+        _runtime,
+        "load_validate_word_preservation",
         lambda: MagicMock(return_value=["dropped-word [10,20]"]),
     )
 
@@ -301,13 +301,13 @@ def test_main_layout_enabled_with_local_checkpoint_skips_prefetch(
     img, out = single_image
 
     monkeypatch.setattr(
-        ocr_to_txt,
+        _hf_models,
         "resolve_layout_source",
         lambda args: (None, None, "local-checkpoint.pt"),
     )
     prefetch_calls: list = []
     monkeypatch.setattr(
-        ocr_to_txt,
+        _hf_models,
         "prefetch_layout_files",
         lambda repo, rev: prefetch_calls.append((repo, rev)),
     )
@@ -326,7 +326,7 @@ def test_main_layout_enabled_with_local_checkpoint_skips_prefetch(
 
 
 def test_main_layout_enabled_loads_detector(mock_heavy_deps, monkeypatch, run_main, single_image):
-    """With layout enabled, _load_layout_detector should be called and `detect` runs per page."""
+    """With layout enabled, load_layout_detector should be called and `detect` runs per page."""
     mock_heavy_deps()
     img, out = single_image
 
@@ -338,7 +338,7 @@ def test_main_layout_enabled_loads_detector(mock_heavy_deps, monkeypatch, run_ma
         load_calls.append((args.layout_model, device))
         return fake_detector
 
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", fake_load_layout)
+    monkeypatch.setattr(_runtime, "load_layout_detector", fake_load_layout)
 
     run_main(
         "--no-update-check",
@@ -357,19 +357,19 @@ def test_main_layout_enabled_loads_detector(mock_heavy_deps, monkeypatch, run_ma
 def test_main_extract_illustrations_loads_cv2_deps(
     mock_heavy_deps, monkeypatch, run_main, single_image
 ):
-    """``--extract-illustrations`` triggers _load_illustration_deps + a layout detector."""
+    """``--extract-illustrations`` triggers load_illustration_deps + a layout detector."""
     mock_heavy_deps()
     img, out = single_image
 
     fake_layout = SimpleNamespace(regions=[], inference_ms=1)
     monkeypatch.setattr(
-        ocr_to_txt,
-        "_load_layout_detector",
+        _runtime,
+        "load_layout_detector",
         lambda args, device: MagicMock(detect=MagicMock(return_value=fake_layout)),
     )
 
     load_illustration_deps = MagicMock(return_value=(MagicMock(), {"figure"}))
-    monkeypatch.setattr(ocr_to_txt, "_load_illustration_deps", load_illustration_deps)
+    monkeypatch.setattr(_runtime, "load_illustration_deps", load_illustration_deps)
 
     run_main(
         "--no-update-check",
@@ -398,16 +398,16 @@ def test_main_extract_illustrations_writes_crops(
     fake_layout = SimpleNamespace(regions=[figure_ok, figure_empty, text_region], inference_ms=1)
 
     monkeypatch.setattr(
-        ocr_to_txt,
-        "_load_layout_detector",
+        _runtime,
+        "load_layout_detector",
         lambda args, device: MagicMock(detect=MagicMock(return_value=fake_layout)),
     )
 
     fake_cv2 = MagicMock()
     fake_cv2.imencode = MagicMock(return_value=(True, b"\x00"))
     monkeypatch.setattr(
-        ocr_to_txt,
-        "_load_illustration_deps",
+        _runtime,
+        "load_illustration_deps",
         lambda: (fake_cv2, {"figure"}),
     )
 

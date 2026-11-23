@@ -5,6 +5,8 @@ a pinned model from Hugging Face the first time they run) stay out of the
 default ``just test`` loop.
 """
 
+from __future__ import annotations
+
 import shutil
 import sys
 from pathlib import Path
@@ -14,7 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 from _fakes import FakePage
 
-from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli import _hf_models, _runtime, ocr_to_txt
 from pdomain_ocr_cli._runtime import DefaultRuntimeSession
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -96,26 +98,26 @@ def mock_heavy_deps(monkeypatch, tmp_path):
         fake_reco = tmp_path / "fake-reco.pt"
         fake_det.write_bytes(b"")
         fake_reco.write_bytes(b"")
-        monkeypatch.setattr(ocr_to_txt, "resolve_ocr_models", lambda args: (fake_det, fake_reco))
+        monkeypatch.setattr(_hf_models, "resolve_ocr_models", lambda args: (fake_det, fake_reco))
         monkeypatch.setattr(
-            ocr_to_txt,
+            _hf_models,
             "resolve_layout_source",
             lambda args: ("fake/layout-repo", "v0", "fake/layout-repo@v0"),
         )
-        monkeypatch.setattr(ocr_to_txt, "prefetch_layout_files", lambda repo, rev: None)
-        monkeypatch.setattr(ocr_to_txt, "_detect_torch_device", lambda: "cpu")
+        monkeypatch.setattr(_hf_models, "prefetch_layout_files", lambda repo, rev: None)
+        monkeypatch.setattr(_runtime, "detect_torch_device", lambda: "cpu")
 
         fake_predictor = object()
         monkeypatch.setattr(
-            ocr_to_txt,
-            "_load_layout_detector",
+            _runtime,
+            "load_layout_detector",
             lambda args, device: MagicMock(
                 detect=MagicMock(return_value=SimpleNamespace(regions=[], inference_ms=1))
             ),
         )
         monkeypatch.setattr(
-            ocr_to_txt,
-            "_load_validate_word_preservation",
+            _runtime,
+            "load_validate_word_preservation",
             lambda: MagicMock(return_value=[]),
         )
 
@@ -167,9 +169,7 @@ def mock_heavy_deps(monkeypatch, tmp_path):
             device="cpu",
             runner=batch_runner,
         )
-        monkeypatch.setattr(
-            ocr_to_txt, "_create_runtime_session", lambda det, reco: runtime_session
-        )
+        monkeypatch.setattr(_runtime, "create_runtime_session", lambda det, reco: runtime_session)
 
         class _DocsProxy:
             def __getitem__(self, idx):

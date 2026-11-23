@@ -13,7 +13,7 @@ from _fakes import FakePage
 from PIL import Image as _PILImage
 from PIL import UnidentifiedImageError as _PILUnidentifiedImageError
 
-from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli import _hf_models, _runtime, ocr_to_txt
 from pdomain_ocr_cli._artifacts import PageOutputTransaction
 from pdomain_ocr_cli._image_limits import MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS
 from pdomain_ocr_cli._page_processing import SinglePageDocument
@@ -252,11 +252,11 @@ def test_main_extract_illustrations_imencode_returns_false_no_tmp_swallows_unlin
             inference_ms=1,
         )
     )
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", lambda args, device: fake_layout)
+    monkeypatch.setattr(_runtime, "load_layout_detector", lambda args, device: fake_layout)
 
     fake_cv2 = MagicMock()
     fake_cv2.imencode = MagicMock(return_value=(False, b""))
-    monkeypatch.setattr(ocr_to_txt, "_load_illustration_deps", lambda: (fake_cv2, {"figure"}))
+    monkeypatch.setattr(_runtime, "load_illustration_deps", lambda: (fake_cv2, {"figure"}))
 
     run_main(
         "--no-update-check",
@@ -292,11 +292,11 @@ def test_main_extract_illustrations_crop_atomic_write_failure_skips_and_cleans_t
             inference_ms=1,
         )
     )
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", lambda args, device: fake_layout)
+    monkeypatch.setattr(_runtime, "load_layout_detector", lambda args, device: fake_layout)
 
     fake_cv2 = MagicMock()
     fake_cv2.imencode = MagicMock(return_value=(True, b"\x00"))
-    monkeypatch.setattr(ocr_to_txt, "_load_illustration_deps", lambda: (fake_cv2, {"figure"}))
+    monkeypatch.setattr(_runtime, "load_illustration_deps", lambda: (fake_cv2, {"figure"}))
 
     def boom_write(fd, data):
         raise OSError("disk full")
@@ -916,7 +916,7 @@ def test_main_ocr_runtime_import_error_exits_clean(
     def import_boom(det, reco):
         raise ImportError("pdomain_ops.gpu import failed")
 
-    monkeypatch.setattr(ocr_to_txt, "_create_runtime_session", import_boom)
+    monkeypatch.setattr(_runtime, "create_runtime_session", import_boom)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
@@ -937,8 +937,8 @@ def test_main_predictor_returns_none_exits(
     mock_heavy_deps()
     img, _ = single_image
     monkeypatch.setattr(
-        ocr_to_txt,
-        "_create_runtime_session",
+        _runtime,
+        "create_runtime_session",
         lambda det, reco: (_ for _ in ()).throw(RuntimeError("failed to load models.")),
     )
 
@@ -963,7 +963,7 @@ def test_main_model_resolution_error_exits_clean(
     def fail_model_resolution(args):
         raise RuntimeError("model repo unavailable")
 
-    monkeypatch.setattr(ocr_to_txt, "resolve_ocr_models", fail_model_resolution)
+    monkeypatch.setattr(_hf_models, "resolve_ocr_models", fail_model_resolution)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
@@ -988,7 +988,7 @@ def test_main_model_resolution_system_exit_is_preserved(
     def exit_model_resolution(args):
         raise SystemExit(7)
 
-    monkeypatch.setattr(ocr_to_txt, "resolve_ocr_models", exit_model_resolution)
+    monkeypatch.setattr(_hf_models, "resolve_ocr_models", exit_model_resolution)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
@@ -1010,7 +1010,7 @@ def test_main_layout_prefetch_error_exits_clean(
     def fail_prefetch(repo, revision):
         raise RuntimeError("layout repo unavailable")
 
-    monkeypatch.setattr(ocr_to_txt, "prefetch_layout_files", fail_prefetch)
+    monkeypatch.setattr(_hf_models, "prefetch_layout_files", fail_prefetch)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
@@ -1035,7 +1035,7 @@ def test_main_layout_resolution_system_exit_is_preserved(
     def exit_layout_resolution(args):
         raise SystemExit(9)
 
-    monkeypatch.setattr(ocr_to_txt, "resolve_layout_source", exit_layout_resolution)
+    monkeypatch.setattr(_hf_models, "resolve_layout_source", exit_layout_resolution)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(
@@ -1058,7 +1058,7 @@ def test_main_layout_load_error_exits(
     def fail(args, device):
         raise exc_cls("layout backend missing")
 
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", fail)
+    monkeypatch.setattr(_runtime, "load_layout_detector", fail)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main(

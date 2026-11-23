@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, UnidentifiedImageError
 
-from pdomain_ocr_cli import _image_limits, ocr_to_txt
+from pdomain_ocr_cli import _hf_models, _image_limits, ocr_to_txt
 
 
 def test_batch_pages_chunking_calls_run_doctr_batch_with_correct_chunk_sizes(
@@ -160,7 +160,7 @@ def test_main_rejects_flat_output_collision_before_model_resolution(
     def fail_model_resolution(args):
         raise AssertionError("model resolution should not run")
 
-    monkeypatch.setattr(ocr_to_txt, "resolve_ocr_models", fail_model_resolution)
+    monkeypatch.setattr(_hf_models, "resolve_ocr_models", fail_model_resolution)
 
     with pytest.raises(SystemExit) as exc_info:
         run_main("--no-update-check", "-o", str(out), str(a), str(b))

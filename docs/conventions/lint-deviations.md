@@ -135,9 +135,9 @@ Private modules follow internal convention and need no docstrings.
 
 ### 17. `T201` — print-found (ruff)
 
-**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (25 occurrences), `_batch_run.py`
-(11), `_batch_plan.py` (3), `_hf_models.py` (3), `_pipeline.py` (1),
-`_startup_notices.py` (1), and `_update_check.py` (3).
+**Files:** `pdomain_ocr_cli/ocr_to_txt.py` (11 occurrences), `_batch_run.py`
+(11), `_ocr_startup.py` (8), `_batch_plan.py` (3), `_hf_models.py` (3),
+`_pipeline.py` (1), `_startup_notices.py` (1), and `_update_check.py` (3).
 
 **Suppression form:** `# noqa: T201  # CLI output` inline.
 
@@ -150,8 +150,8 @@ that review still flags any *accidental* debug `print`.
 ### 18. `BLE001` — blind-except (ruff)
 
 **Files:** `pdomain_ocr_cli/_startup_notices.py` (lines 53, 61, 94, 115),
-`_update_check.py` (line 181), `ocr_to_txt.py` (`_download_models()` and
-`_run_ocr()`), `_batch_run.py` (`run_batch_plan()`), and `_artifacts.py`
+`_update_check.py` (line 181), `ocr_to_txt.py` (`_download_models()`),
+`_batch_run.py` (`run_batch_plan()`), and `_artifacts.py`
 (lines 289, 299, 311).
 
 **Suppression form:** `# noqa: BLE001` (sometimes `# noqa: BLE001 S110`)
@@ -164,7 +164,8 @@ inline, each with a trailing rationale.
   nudge," so OCR still starts. The catch is `BaseException` and silent.
 - The update-check is best-effort; any network/parse failure is safe to
   swallow. It reports the failure only when `PD_OCR_DEBUG` is set.
-- Model downloads and resolution report failures on stderr and exit with code 1.
+- The `download-models` command reports download failures on stderr and
+  exits with code 1.
 - Artifact rollback in `_artifacts.py` collects each cleanup error so a
   rollback failure never masks the original write failure.
 - The per-image handlers in `run_batch_plan()` report decode and processing errors

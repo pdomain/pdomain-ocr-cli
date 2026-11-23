@@ -30,8 +30,10 @@ its final status.
    diagnostic, and warning behavior.
 3. `BatchPlan` expands inputs into page jobs and planned artifact paths before
    model startup.
-4. `_runtime` adapts DocTR and the layout backend. `RuntimeSession` owns the
-   predictor, device, and batch runner. It normalizes backend exceptions and
+4. `_ocr_startup` resolves and loads the OCR models after planning succeeds.
+   It also loads layout, illustration, and validation tools when the run
+   needs them. `_runtime` adapts the backends. Its `RuntimeSession` owns the
+   predictor, device, and batch runner. It normalizes batch exceptions and
    validates result counts.
 5. `_batch_run` builds each batch, tracks progress and errors, and returns
    the run totals to the launcher. It calls `_image_decode` to check and

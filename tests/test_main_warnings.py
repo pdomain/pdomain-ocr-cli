@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from _fakes import FakePage
 
-from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli import _runtime
 
 # ---------------------------------------------------------------------------
 # Noise-drop warnings
@@ -263,7 +263,7 @@ def test_main_plain_no_reorg_skips_default_layout_loading(
     def fail_layout_load(args, device):
         raise AssertionError("layout should not load for plain --no-reorg")
 
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", fail_layout_load)
+    monkeypatch.setattr(_runtime, "load_layout_detector", fail_layout_load)
 
     run_main("--no-update-check", "--no-reorg", "-o", str(out), str(img))
 

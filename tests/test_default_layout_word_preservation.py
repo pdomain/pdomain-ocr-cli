@@ -4,9 +4,10 @@ DocTR and PP-DocLayout are mocked. A drop is allowed only when
 ``--experimental-drop-layout-words`` is on.
 """
 
+from __future__ import annotations
+
 from collections import Counter
-from collections.abc import Callable
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from pdomain_book_tools.geometry.bounding_box import BoundingBox
@@ -16,8 +17,12 @@ from pdomain_book_tools.ocr.block import Block, BlockCategory, BlockChildType
 from pdomain_book_tools.ocr.page import Page
 from pdomain_book_tools.ocr.word import Word
 
-from pdomain_ocr_cli import ocr_to_txt
+from pdomain_ocr_cli import _runtime
 from pdomain_ocr_cli._runtime import DefaultRuntimeSession
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
 _PAGE_W = 1000
 _PAGE_H = 1500
@@ -124,9 +129,9 @@ def _run(
         return [page]
 
     session = DefaultRuntimeSession(predictor=object(), device="cpu", runner=runner)
-    monkeypatch.setattr(ocr_to_txt, "_create_runtime_session", lambda _det, _reco: session)
+    monkeypatch.setattr(_runtime, "create_runtime_session", lambda _det, _reco: session)
     detector = _FixedLayout(layout if layout is not None else _figure_layout())
-    monkeypatch.setattr(ocr_to_txt, "_load_layout_detector", lambda _args, _device: detector)
+    monkeypatch.setattr(_runtime, "load_layout_detector", lambda _args, _device: detector)
     run_main("--no-update-check", *extra_args, "-o", str(out), str(image))
     assert detector.calls == 1
 
@@ -268,9 +273,9 @@ def test_default_layout_keeps_text_and_position_of_every_word(
     scene: Callable[[], tuple[Page, PageLayout]],
 ) -> None:
     assert callable(mock_heavy_deps)
-    real_validator = ocr_to_txt._load_validate_word_preservation
+    real_validator = _runtime.load_validate_word_preservation
     mock_heavy_deps()
-    monkeypatch.setattr(ocr_to_txt, "_load_validate_word_preservation", real_validator)
+    monkeypatch.setattr(_runtime, "load_validate_word_preservation", real_validator)
     image, out = single_image
     page, layout = scene()
     before = _word_identities(page)
