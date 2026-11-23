@@ -20,8 +20,8 @@ Supersedes:
 ## Ownership and data flow
 
 `pdomain_ocr_cli.ocr_to_txt.main()` is the console entry point that the updater
-verifies. The launcher dispatches commands. The OCR run loop coordinates
-batches, tracks progress, and reports errors and exit status.
+verifies. The launcher dispatches commands, prepares the OCR run, and reports
+its final status.
 
 1. `_cli_args` defines the command-line options, validates their values, and
    converts parsed arguments to typed settings. OCR and `download-models`
@@ -33,8 +33,10 @@ batches, tracks progress, and reports errors and exit status.
 4. `_runtime` adapts DocTR and the layout backend. `RuntimeSession` owns the
    predictor, device, and batch runner. It normalizes backend exceptions and
    validates result counts.
-5. `_image_decode` checks and decodes individual images. The run loop builds
-   each batch and defers images that would exceed its pixel budget.
+5. `_batch_run` builds each batch, tracks progress and errors, and returns
+   the run totals to the launcher. It calls `_image_decode` to check and
+   decode each image. Images that would exceed the batch pixel budget wait
+   for the next batch.
 6. `_page_processing` applies layout and reorganization to one OCR result,
    normalizes its text, and prepares the requested artifacts.
 7. `PageOutputTransaction` stages JSON, illustration crops, and the final

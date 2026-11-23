@@ -75,7 +75,6 @@ import os
 import shutil as _shutil
 import subprocess as _subprocess
 import sys
-from collections import deque
 from contextlib import ExitStack
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _installed_version
@@ -91,7 +90,6 @@ os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"] = os.environ.get(
 )
 
 from pdomain_ocr_cli import _cli_args, _hf_models, _runtime, _startup_notices
-from pdomain_ocr_cli._artifacts import find_stale_outputs
 from pdomain_ocr_cli._batch_plan import (
     BatchPlanError,
     build_batch_plan,
@@ -99,6 +97,7 @@ from pdomain_ocr_cli._batch_plan import (
 from pdomain_ocr_cli._batch_plan import (
     collect_images as _collect_images,
 )
+from pdomain_ocr_cli._batch_run import run_batch_plan
 from pdomain_ocr_cli._hf_models import (
     det_source_descriptor,
     prefetch_default_models,
@@ -108,14 +107,8 @@ from pdomain_ocr_cli._hf_models import (
     resolve_ocr_models,
 )
 from pdomain_ocr_cli._model_security import model_security_warnings
-from pdomain_ocr_cli._page_processing import process_page
-from pdomain_ocr_cli._pipeline import (
-    clear_layout_debug_env,
-    setup_layout_debug_env,
-    validate_extract_illustrations,
-)
+from pdomain_ocr_cli._pipeline import validate_extract_illustrations
 from pdomain_ocr_cli._policy import build_run_policy
-from pdomain_ocr_cli._runtime import BatchRuntimeError
 from pdomain_ocr_cli._update_check import VERSION as _VERSION
 from pdomain_ocr_cli._update_check import check_for_update as _check_for_update
 
@@ -130,6 +123,7 @@ shutil = _shutil
 subprocess = _subprocess
 _create_runtime_session = _runtime.create_runtime_session
 _detect_torch_device = _runtime.detect_torch_device
+_env_truthy = _startup_notices.env_truthy
 _load_illustration_deps = _runtime.load_illustration_deps
 _load_layout_detector = _runtime.load_layout_detector
 _load_validate_word_preservation = _runtime.load_validate_word_preservation
@@ -137,8 +131,6 @@ _load_validate_word_preservation = _runtime.load_validate_word_preservation
 if TYPE_CHECKING:
     import threading
     from collections.abc import Callable
-
-    from pdomain_ocr_cli._batch_plan import PageJob
 
 
 class _FormatsModuleLike(Protocol):
@@ -162,11 +154,6 @@ def _start_update_check_thread(disabled: bool) -> threading.Thread | None:
         disabled=disabled,
         check_for_update=_check_for_update,
     )
-
-
-def _env_truthy(name: str) -> bool:
-    """True if the env var is set to a truthy value (1/true/yes/on, case-insensitive)."""
-    return _startup_notices.env_truthy(name)
 
 
 # ---------------------------------------------------------------------------
@@ -209,19 +196,6 @@ def _maybe_print_gpu_nudge() -> None:
 def collect_images(inputs: list[str], recursive: bool) -> list[Path]:
     """Expand files and directories into deduplicated image paths."""
     return _collect_images(inputs, recursive, is_image_file=_IS_IMAGE_FILE)
-
-
-def _format_error_detail(exc: BaseException) -> str:
-    """Render a per-image error, including each path in an exception group.
-
-    A commit that fails and then fails to roll back raises a
-    ``BaseExceptionGroup`` whose own text omits the affected paths. Each
-    sub-exception is an ``OSError`` whose text includes the filename.
-    """
-    if isinstance(exc, BaseExceptionGroup):
-        details = "; ".join(str(sub) for sub in exc.exceptions)
-        return f"{exc.message}: {details}"
-    return str(exc)
 
 
 def _download_models(argv: list[str]) -> int:
@@ -388,173 +362,25 @@ def _run_ocr() -> None:
         _load_validate_word_preservation() if policy.validate_reorg else None
     )
 
-    # Lazily OCR images in chunks of ``args.batch_pages``.  Each chunk is
-    # fed to the runtime session (which owns batch-size sizing and OOM
-    # backoff) and returns one book-tools ``Page`` per image in the chunk.
-    # Chunking is interleaved with per-page post-processing (via the inner
-    # generator loop) so that a ``KeyboardInterrupt`` during post-processing
-    # stops the pipeline at the current chunk boundary — subsequent chunks
-    # are never OCR'd.
-    chunk_size = batch_plan.chunk_size
-
-    errors = 0
-    processed = 0
-    interrupted = False
-
-    # Outer loop: one chunk at a time.  A ``break`` or propagated
-    # ``KeyboardInterrupt`` from the inner per-page loop exits both loops
-    # without OCR'ing the remaining chunks.
-    def _record_error(img_path: object, exc: BaseException) -> None:
-        """Emit per-image error to stderr (and traceback under PD_OCR_DEBUG)."""
-        print()  # noqa: T201  # CLI output — close unterminated "Processing X ..." line
-        print(  # noqa: T201  # CLI output
-            f"ERROR processing {img_path}: {_format_error_detail(exc)}", file=sys.stderr
-        )
-        if _env_truthy("PD_OCR_DEBUG"):
-            import traceback
-
-            traceback.print_exc(file=sys.stderr)
-
-    # Load the imaging stack only when an OCR run reaches batch processing.
-    from pdomain_ocr_cli._image_decode import decode_image
-
-    outer_break = False
-    jobs = batch_plan.jobs
-    pending = deque(jobs)
-    batch_number = 0
-    # Scanned once, before this run stages anything, so its own files are never
-    # mistaken for leftovers and a large directory is not rescanned per page.
-    stale_outputs = find_stale_outputs(job.dest_dir for job in jobs)
-    while pending and not outer_break:
-        batch_number += 1
-
-        # Decode each image separately so a corrupt file cannot abort the OCR batch.
-        survivor_jobs: list[PageJob] = []
-        survivor_arrays: list[object] = []
-        survivor_ids: list[str] = []
-        survivor_pixels = 0
-        slots = chunk_size
-        while pending and slots:
-            job = pending.popleft()
-            slots -= 1
-            img_path = job.image_path
-            try:
-                decoded = decode_image(img_path, survivor_pixels)
-            except Exception as e:  # noqa: BLE001  # per-image decode error: catch all, report, continue
-                # Print the "Processing X ..." prefix here (for decode failures)
-                # so that each failed image's output stays on its own terminated
-                # line before the next image is considered.  For successful
-                # decodes we defer the print to the post-processing loop below so
-                # the ``Processing X ... -> out.txt`` pattern is preserved.
-                print(f"Processing {img_path} ...", end=" ", flush=True)  # noqa: T201  # CLI output
-                _record_error(img_path, e)
-                errors += 1
-                continue
-            if decoded is None:
-                pending.appendleft(job)
-                break
-            survivor_jobs.append(job)
-            survivor_arrays.append(decoded.array)
-            survivor_ids.append(img_path.name)
-            survivor_pixels += decoded.pixels
-
-        if not survivor_arrays:
-            # Every image in this chunk failed at decode; skip the batch call.
-            continue
-
-        try:
-            chunk_pages = runtime_session.run_batch(
-                survivor_arrays,
-                source_identifiers=survivor_ids,
-            )
-        except BatchRuntimeError as exc:
-            print(  # noqa: T201  # CLI output
-                f"ERROR processing batch {batch_number}: {exc}",
-                file=sys.stderr,
-            )
-            errors += len(survivor_jobs)
-            continue
-        for job, page, source_arr in zip(survivor_jobs, chunk_pages, survivor_arrays, strict=True):
-            img_path = job.image_path
-            print(f"Processing {img_path} ...", end=" ", flush=True)  # noqa: T201  # CLI output
-            try:
-                # Directory creation and debug setup failures belong to this page.
-                job.dest_dir.mkdir(parents=True, exist_ok=True)
-                debug_file = (
-                    setup_layout_debug_env(args, job.dest_dir, img_path.stem)
-                    if policy.layout_debug_announced
-                    else None
-                )
-                if page is None:
-                    # Close the ``Processing X ...`` line (printed with
-                    # end=" ") before the warning so subsequent stdout
-                    # doesn't concatenate onto it. Tally as a per-image
-                    # error so an all-empty batch exits non-zero rather
-                    # than misleading shell scripts that branch on $?.
-                    print()  # noqa: T201  # CLI output
-                    print(f"WARNING: no pages in result for {img_path}", file=sys.stderr)  # noqa: T201  # CLI output
-                    errors += 1
-                    continue
-
-                extra_paths = process_page(
-                    job,
-                    page,
-                    source_arr,
-                    args=args,
-                    policy=policy,
-                    layout_detector=layout_detector,
-                    validate_word_preservation=validate_word_preservation,
-                    illustration_deps=illustration_deps,
-                    debug_file=debug_file,
-                    stale_outputs=stale_outputs,
-                )
-
-                out_path = job.txt_path
-                tag = " (no-reorg)" if args.no_reorg else ""
-                if extra_paths:
-                    print(f"-> {out_path}, {', '.join(extra_paths)}{tag}")  # noqa: T201  # CLI output
-                else:
-                    print(f"-> {out_path}{tag}")  # noqa: T201  # CLI output
-                processed += 1
-            except KeyboardInterrupt as exc:
-                # ``KeyboardInterrupt`` inherits from ``BaseException`` and so
-                # is NOT caught by the ``except Exception`` branch below. Without
-                # this branch, Ctrl-C mid-batch escapes the for-loop entirely,
-                # skipping the end-of-batch summary, the update-thread join, and
-                # the deterministic exit code. (B20)
-                print()  # close the unterminated ``Processing X ...`` line  # noqa: T201  # CLI output
-                # commit() attaches rollback failures as notes. Print them
-                # before the summary so a failed restore is not silent.
-                # __notes__ exists only after add_note(); reading it earlier
-                # raises AttributeError.
-                try:
-                    interrupt_notes = exc.__notes__
-                except AttributeError:
-                    interrupt_notes = []
-                for note in interrupt_notes:
-                    print(note, file=sys.stderr)  # noqa: T201  # CLI output
-                interrupted = True
-                outer_break = True
-                break
-            except Exception as e:  # noqa: BLE001  # per-image error: catch all, report, continue batch
-                # ``_record_error`` closes the unterminated ``Processing X ...``
-                # stdout line (printed with ``end=" "``) before the stderr
-                # message so subsequent output starts on its own line. (B17)
-                _record_error(img_path, e)
-                errors += 1
-            finally:
-                clear_layout_debug_env()
-
+    result = run_batch_plan(
+        batch_plan,
+        args=args,
+        policy=policy,
+        runtime_session=runtime_session,
+        layout_detector=layout_detector,
+        illustration_deps=illustration_deps,
+        validate_word_preservation=validate_word_preservation,
+    )
     if _update_thread is not None:
         _update_thread.join(timeout=3)
-    if interrupted:
+    if result.interrupted:
         print(  # noqa: T201  # CLI output
-            f"Interrupted after {processed}/{len(jobs)} image(s); {errors} error(s) so far.",
+            f"Interrupted after {result.processed}/{len(batch_plan.jobs)} image(s); {result.errors} error(s) so far.",
             file=sys.stderr,
         )
         sys.exit(130)
-    if errors:
-        print(f"Done ({errors} error(s)).")  # noqa: T201  # CLI output
+    if result.errors:
+        print(f"Done ({result.errors} error(s)).")  # noqa: T201  # CLI output
         sys.exit(1)
     print("Done.")  # noqa: T201  # CLI output
 
