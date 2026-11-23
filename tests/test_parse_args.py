@@ -4,6 +4,9 @@ Confirms defaults, accepted choices, alias handling, and required-input
 behavior for the ``pdomain-ocr`` CLI.
 """
 
+from __future__ import annotations
+
+import re
 from unittest.mock import patch
 
 import pytest
@@ -18,6 +21,38 @@ from pdomain_ocr_cli.ocr_to_txt import DEFAULT_MODEL_REVISION, parse_args
 
 def _argv(*args):
     return patch("sys.argv", ["pdomain-ocr", *args])
+
+
+def test_help_groups_options_by_task(capsys: pytest.CaptureFixture[str]) -> None:
+    with _argv("--help"), pytest.raises(SystemExit) as exc:
+        parse_args()
+
+    assert exc.value.code == 0
+    help_text = capsys.readouterr().out
+    sections = re.split(r"^([A-Z].*):$", help_text, flags=re.MULTILINE)
+    assert sections[1::2] == [
+        "Inputs and outputs",
+        "Text normalization",
+        "OCR models and batching",
+        "Page layout and reading order",
+        "Diagnostics and experiments",
+        "General",
+        "Maintenance commands",
+    ]
+    inputs, normalization, models, layout, diagnostics, general, maintenance = sections[2::2]
+    assert all(option in inputs for option in ("IMAGE_OR_DIR", "--recursive", "--output-dir"))
+    assert "--straight-quotes" in normalization
+    assert all(option in models for option in ("--model-version REVISION", "--batch-pages"))
+    assert "--no-reorg" in layout
+    assert "--experimental-drop-layout-words" in diagnostics
+    assert "--version" in general
+    assert all(command in maintenance for command in ("download-models", "update", "uninstall"))
+
+    option_tokens = set(help_text.replace(",", " ").split())
+    assert {"-h", "-o", "-r"} <= option_tokens
+    assert option_tokens.isdisjoint(
+        {"-R", "-d", "-g", "-sq", "-ed", "--edl", "--save-pre-reorg-json"}
+    )
 
 
 def test_defaults_with_single_input():

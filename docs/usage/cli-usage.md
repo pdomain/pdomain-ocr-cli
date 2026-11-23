@@ -21,21 +21,18 @@ pdomain-ocr page.png
 # Multiple images (any mix of files / directories)
 pdomain-ocr page1.png page2.png images/
 
-# OCR pages in smaller chunks (must be >= 1; default 4)
-pdomain-ocr --batch-pages 2 page1.png page2.png page3.png
-
 # All images in a directory (non-recursive)
 pdomain-ocr images/
 
 # Recurse into subdirectories
-pdomain-ocr --recursive images/        # also: -r, -R
+pdomain-ocr --recursive images/
 
 # Write outputs into a specific directory.
 # When inputs include directories, structure is mirrored under -o.
 pdomain-ocr -o output/ page.png
 pdomain-ocr -r images/ -o output/      # output/ mirrors images/'s tree
 
-# Also save the reorganized OCR document as JSON next to the .txt
+# Also save the OCR document as JSON next to the .txt
 pdomain-ocr --save-json page.png
 ```
 
@@ -79,10 +76,10 @@ there is no per-image timeout. See [how the CLI limits image sizes and batches](
 
 ```sh
 # Curly → straight quotes ('hi' "hi" → 'hi' "hi")
-pdomain-ocr --straight-quotes page.png        # also: -sq
+pdomain-ocr --straight-quotes page.png
 
 # Em dash → ASCII double hyphen (— → --)
-pdomain-ocr --em-dash-to-double-hyphen page.png   # also: -ed
+pdomain-ocr --em-dash-to-double-hyphen page.png
 ```
 
 `--straight-quotes` covers the eight common curly variants
@@ -103,7 +100,7 @@ needed. The default OCR revision is the commit behind `v0.7` in
 different revision.
 
 ```sh
-# Pin to a specific model version (HF Hub revision / tag)
+# Select a Hugging Face revision from the default repo
 pdomain-ocr --model-version v1.2.0 page.png
 
 # Use a different HF Hub repo
@@ -115,7 +112,10 @@ pdomain-ocr --det-filename detection/custom.pt \
 
 # Use local .pt files instead of downloading.
 # Both flags must be provided together.
-pdomain-ocr -d ./detection.pt -g ./recognition.pt page.png
+pdomain-ocr --detection ./detection.pt --recognition ./recognition.pt page.png
+
+# OCR pages in smaller chunks (must be >= 1; default 4)
+pdomain-ocr --batch-pages 2 page1.png page2.png page3.png
 ```
 
 Local `.pt` files are loaded as-is. If sibling `.arch` / `.vocab`
@@ -155,10 +155,6 @@ pdomain-ocr --extract-illustrations page.png
 # Suppress empty figure / decoration / table placeholder blocks in the
 # reorganized .txt (caption text is still preserved)
 pdomain-ocr --no-illustration-placeholders page.png
-
-# Per-step layout debug text (see layout-aware-ocr.md)
-pdomain-ocr --layout-debug page.png
-pdomain-ocr --layout-debug --layout-debug-dir debug/ page.png
 ```
 
 `--extract-illustrations` requires a layout model — combining it with
@@ -174,6 +170,8 @@ pdomain-ocr --no-reorg page.png
 pdomain-ocr --validate-reorg page.png
 pdomain-ocr --save-json --save-reorganize-diagnostics page.png
 pdomain-ocr --experimental-drop-layout-words page.png
+pdomain-ocr --layout-debug page.png
+pdomain-ocr --layout-debug --layout-debug-dir debug/ page.png
 ```
 
 With `--save-json`, diagnostics save three text and JSON pairs for each page.
@@ -221,9 +219,11 @@ to defer downloads. Run `pdomain-ocr download-models` to fill the cache later.
 
 | Command | What it does |
 | --- | --- |
+| `pdomain-ocr download-models` | Cache the default OCR and layout models. |
 | `pdomain-ocr update --check` | Show the latest stable release. |
 | `pdomain-ocr update` | Ask before updating a `uv tool` installation. |
 | `pdomain-ocr update --yes` | Update without asking. |
+| `pdomain-ocr uninstall` | Remove a `uv tool` installation on macOS or Linux. |
 
 The updater checks the approved version and loads the OCR runtime through
 the installed launcher. If the check fails, the worker tries to restore the
@@ -263,7 +263,7 @@ The CLI warns and continues when an option has no effect.
 | `--save-reorganize-diagnostics` | With `--no-reorg` or without `--save-json`. |
 | `--validate-reorg`, `--experimental-drop-layout-words`, `--no-illustration-placeholders` | With `--no-reorg`. |
 | `--layout-debug` | With `--layout-model none` or `--no-reorg`. |
-| `--layout-debug-dir` | Without `--layout-debug`. |
+| `--layout-debug-dir` | When the layout debug report is disabled. |
 
 ## Automatic update checks
 
@@ -287,30 +287,58 @@ checks. Run `pdomain-ocr update --check` to check on demand.
 
 ## Full flag table
 
-| Flag | Short | Default | Purpose |
+### Input and output flags
+
+| Flag | Aliases | Default | Purpose |
+| --- | --- | --- | --- |
+| `--recursive` | `-r`, `-R` | off | Recurse into subdirectories of input dirs. |
+| `--output-dir DIR` | `-o` | input's dir | Where `.txt` files, JSON files, and illustration crops are written. |
+| `--save-json` | | off | Write the OCR document as `<image>.json`. With `--no-reorg`, the document contains raw OCR. |
+| `--extract-illustrations` | | off | Crop figure, decoration, and table regions. Requires a layout model. |
+
+### Text normalization flags
+
+| Flag | Aliases | Default | Purpose |
+| --- | --- | --- | --- |
+| `--straight-quotes` | `-sq` | off | Convert curly quotes to straight ASCII quotes. |
+| `--em-dash-to-double-hyphen` | `-ed` | off | Convert em dashes to `--`. |
+
+### OCR models and batching
+
+| Flag | Aliases | Default | Purpose |
 | --- | --- | --- | --- |
 | `--hf-repo REPO_ID` | | `pdomain/pdomain-ocr-models` | HF Hub repo for OCR models. |
-| `--model-version TAG` | | commit behind `v0.7` | HF revision / tag. |
+| `--model-version REVISION` | | commit behind `v0.7` | Hugging Face revision. Works with the default repo. |
 | `--det-filename PATH` | | `detection/pdomain-all-detection-model-finetuned.pt` | Detection-model path within the HF repo. |
 | `--reco-filename PATH` | | `recognition/pdomain-all-recognition-model-finetuned.pt` | Recognition-model path within the HF repo. |
 | `--detection PT_FILE` | `-d` | — | Local detection `.pt`; requires `--recognition` too. |
 | `--recognition PT_FILE` | `-g` | — | Local recognition `.pt`; requires `--detection` too. |
-| `--output-dir DIR` | `-o` | input's dir | Where `.txt` (and `.json`, crops) are written. |
-| `--recursive` | `-r`, `-R` | off | Recurse into subdirectories of input dirs. |
 | `--batch-pages N` | | `4` | Pages per OCR batch. Must be `>= 1`. |
-| `--save-json` | | off | Write the reorganized doc as `<image>.json`. |
-| `--no-reorg` | | off | Skip `reorganize_page()` and, unless `--extract-illustrations` is set, layout detection; emit raw OCR. |
-| `--save-reorganize-diagnostics` | | off | With `--save-json`: also write the pure-OCR + post-noise diagnostic snapshots as JSON+TXT siblings. Old alias: `--save-pre-reorg-json`. |
-| `--validate-reorg` | | off | Warn if reorganize drops any OCR words. |
-| `--experimental-drop-layout-words` | `--edl` | off | Allow reorganization to remove OCR words inside figures. |
-| `--straight-quotes` | `-sq` | off | Curly → straight ASCII quotes. |
-| `--em-dash-to-double-hyphen` | `-ed` | off | Em dash → `--`. |
-| `--no-update-check` | | off | Turn off automatic update checks for this run. |
+
+### Page layout and reading order
+
+| Flag | Aliases | Default | Purpose |
+| --- | --- | --- | --- |
 | `--layout-model {none,contour,pp-doclayout-plus-l}` | | `pp-doclayout-plus-l` | Layout backend. |
 | `--layout-checkpoint PATH_OR_REPO` | | — | Fine-tuned PP-DocLayout checkpoint. |
 | `--layout-confidence THRESHOLD` | | `0.5` | Region-confidence threshold (0..1). |
-| `--extract-illustrations` | | off | Crop figure / decoration / table regions. |
+| `--no-reorg` | | off | Emit raw OCR and skip layout detection unless illustration extraction needs it. |
 | `--no-illustration-placeholders` | | off | Suppress empty figure / decoration / table placeholder blocks in the reorganized output. Caption text is preserved. No effect with `--no-reorg`. |
-| `--layout-debug` | | off | Write layout debug text. |
-| `--layout-debug-dir DIR` | | output dir | Where layout debug text goes. |
+
+### Diagnostics and experiments
+
+| Flag | Aliases | Default | Purpose |
+| --- | --- | --- | --- |
+| `--validate-reorg` | | off | Warn if reorganize drops any OCR words. |
+| `--save-reorganize-diagnostics` | `--save-pre-reorg-json` | off | Save the raw OCR and post-noise snapshots as JSON and text. Requires `--save-json` and reorganization. |
+| `--layout-debug` | | off | Write layout debug text. Requires reorganization and a layout model. |
+| `--layout-debug-dir DIR` | | output dir | Choose where `--layout-debug` writes its reports. |
+| `--experimental-drop-layout-words` | `--edl` | off | Allow reorganization to remove OCR words inside figures. |
+
+### General
+
+| Flag | Aliases | Default | Purpose |
+| --- | --- | --- | --- |
+| `--help` | `-h` | — | Show help and exit. |
 | `--version` | | — | Print version and exit. |
+| `--no-update-check` | | off | Turn off automatic update checks for this run. |
