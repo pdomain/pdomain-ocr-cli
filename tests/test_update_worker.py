@@ -12,7 +12,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from pdomain_ocr_cli import _update_worker as worker
+from pdomain_ocr_cli._updates import _update_worker as worker
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX transaction proof")
 

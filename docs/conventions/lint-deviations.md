@@ -137,7 +137,7 @@ Private modules follow internal convention and need no docstrings.
 
 **Files:** `pdomain_ocr_cli/ocr_to_txt.py` (11 occurrences), `_ocr/_batch_run.py`
 (11), `_ocr/_ocr_startup.py` (8), `_ocr/_batch_plan.py` (3), `_ocr/_hf_models.py`
-(3), `_ocr/_pipeline.py` (1), `_startup_notices.py` (1), and `_update_check.py` (3).
+(3), `_ocr/_pipeline.py` (1), `_startup_notices.py` (1), and `_updates/_update_check.py` (3).
 
 **Suppression form:** `# noqa: T201  # CLI output` inline.
 
@@ -150,7 +150,7 @@ that review still flags any *accidental* debug `print`.
 ### 18. `BLE001` — blind-except (ruff)
 
 **Files:** `pdomain_ocr_cli/_startup_notices.py` (lines 53, 61, 94, 115),
-`_update_check.py` (line 181), `ocr_to_txt.py` (`_download_models()`),
+`_updates/_update_check.py` (line 181), `ocr_to_txt.py` (`_download_models()`),
 `_ocr/_batch_run.py` (`run_batch_plan()`), and `_ocr/_artifacts.py`
 (lines 289, 299, 311).
 
@@ -181,7 +181,7 @@ must not interrupt OCR when the torch probe or a subprocess fails.
 
 ### 20. `S310` — suspicious-url-open (ruff)
 
-**Files:** `pdomain_ocr_cli/_update_check.py` (line 139).
+**Files:** `pdomain_ocr_cli/_updates/_update_check.py` (line 139).
 
 **Suppression form:** `# noqa: S310` inline on the `urlopen` call.
 
@@ -224,6 +224,6 @@ update-check gate kept beside the tests that exercise it.
   a subprocess. Ruff does not lint string contents, so these are not active
   suppressions.
 - `# pragma: no cover` coverage exclusions appear in
-  `pdomain_ocr_cli/_update_check.py` (line 15) and `_ocr/_artifacts.py` (lines 32
+  `pdomain_ocr_cli/_updates/_update_check.py` (line 15) and `_ocr/_artifacts.py` (lines 32
   and 37), each with a trailing reason.
 - No `scripts/*.py` file carries an inline suppression.

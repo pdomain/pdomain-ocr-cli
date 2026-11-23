@@ -18,13 +18,13 @@ from typing import cast
 from pdomain_ops.suite.update import compare_versions, is_editable_install
 
 from pdomain_ocr_cli._startup_notices import save_auto_update_check
-from pdomain_ocr_cli._update_check import VERSION, UrlopenResponse, parse_stable_tag
-from pdomain_ocr_cli._update_stage import prepare_candidate
-from pdomain_ocr_cli._update_worker import make_workspace_private, prepare_transaction
+from pdomain_ocr_cli._updates._update_check import VERSION, UrlopenResponse, parse_stable_tag
+from pdomain_ocr_cli._updates._update_stage import prepare_candidate
+from pdomain_ocr_cli._updates._update_worker import make_workspace_private, prepare_transaction
 
 _DIST = "pdomain-ocr-cli"
 _RELEASE_URL = "https://api.github.com/repos/pdomain/pdomain-ocr-cli/releases/latest"
-_INSTALLERS = Path(__file__).with_name("_installers")
+_INSTALLERS = Path(__file__).parents[1] / "_installers"
 _WINDOWS_HANDOFF = """\
 param([int]$CliPid, [int]$LauncherPid, [string]$Python, [string]$Worker, [string]$Journal)
 $ErrorActionPreference = 'Stop'

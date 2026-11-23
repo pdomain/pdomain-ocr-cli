@@ -38,8 +38,8 @@ from pdomain_ocr_cli._ocr._ocr_startup import load_ocr_startup
 from pdomain_ocr_cli._ocr._pipeline import validate_extract_illustrations
 from pdomain_ocr_cli._ocr._policy import build_run_policy
 from pdomain_ocr_cli._ocr._runtime import RuntimeSetupError
-from pdomain_ocr_cli._update_check import VERSION as _VERSION
-from pdomain_ocr_cli._update_check import check_for_update as _check_for_update
+from pdomain_ocr_cli._updates._update_check import VERSION as _VERSION
+from pdomain_ocr_cli._updates._update_check import check_for_update as _check_for_update
 
 # Existing imports and patch points for installers, tests, and downstream callers.
 DEFAULT_DET_FILENAME = _hf_models.DEFAULT_DET_FILENAME
@@ -146,14 +146,14 @@ def main() -> None:
 
         raise SystemExit(run_terminal_uninstall(sys.argv[2:]))
     if sys.argv[1:] == ["--check-runtime"]:
-        from pdomain_ocr_cli._self_update import check_runtime
+        from pdomain_ocr_cli._updates._self_update import check_runtime
 
         raise SystemExit(check_runtime())
     if sys.argv[1:2] == ["update"] and (
         not Path("update").exists()
         or sys.argv[2:3] in (["--check"], ["--yes"], ["--auto-check"], ["--help"], ["-h"])
     ):
-        from pdomain_ocr_cli._self_update import run_update
+        from pdomain_ocr_cli._updates._self_update import run_update
 
         raise SystemExit(run_update(sys.argv[2:]))
     with ExitStack() as installation:
@@ -168,7 +168,7 @@ def main() -> None:
                 or (live.parent / ".pdomain-ocr-cli.in-use.lock").exists()
             )
         ):
-            from pdomain_ocr_cli._update_worker import hold_installation
+            from pdomain_ocr_cli._updates._update_worker import hold_installation
 
             try:
                 _ = installation.enter_context(hold_installation(live))

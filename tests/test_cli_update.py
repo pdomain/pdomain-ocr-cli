@@ -7,19 +7,19 @@ import subprocess
 import sys
 from contextlib import contextmanager
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
 
-from pdomain_ocr_cli import _self_update as updater
-from pdomain_ocr_cli import _update_worker as worker
 from pdomain_ocr_cli import ocr_to_txt as cli
+from pdomain_ocr_cli._updates import _self_update as updater
+from pdomain_ocr_cli._updates import _update_worker as worker
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-    from pathlib import Path
     from urllib.request import Request
 
     from _pytest.capture import CaptureFixture
@@ -296,6 +296,10 @@ def installers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(updater, "_INSTALLERS", tmp_path)
     monkeypatch.setattr(updater, "_is_managed_install", Mock(return_value=True))
     return tmp_path
+
+
+def test_bundled_installer_path_is_at_package_root() -> None:
+    assert Path(cli.__file__).with_name("_installers") == updater._INSTALLERS
 
 
 def test_apply_reports_missing_bundled_installer(

@@ -161,9 +161,9 @@ also covered wrong-version rollback and recovery after interrupting the
 worker following either directory move. The public launcher stayed in
 place. Sudden power loss remains untested.
 
-- Implementation: [update command](../../pdomain_ocr_cli/_self_update.py),
-  [candidate staging](../../pdomain_ocr_cli/_update_stage.py), and
-  [activation worker](../../pdomain_ocr_cli/_update_worker.py).
+- Implementation: [update command](../../pdomain_ocr_cli/_updates/_self_update.py),
+  [candidate staging](../../pdomain_ocr_cli/_updates/_update_stage.py), and
+  [activation worker](../../pdomain_ocr_cli/_updates/_update_worker.py).
 - Regression coverage: [CLI update](../../tests/test_cli_update.py),
   [staging](../../tests/test_update_stage.py), and
   [worker recovery](../../tests/test_update_worker_validation.py).

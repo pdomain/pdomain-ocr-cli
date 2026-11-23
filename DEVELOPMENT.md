@@ -165,10 +165,11 @@ pdomain_ocr_cli/
 │   ├── _image_decode.py   # image decoding and batch pixel budget
 │   ├── _image_limits.py   # size and pixel-count admission checks
 │   └── _pipeline.py       # shared helpers, including quote and dash cleanup
-├── _self_update.py       # explicit release checks and updater handoff
-├── _update_check.py      # background GitHub-tag update notices
-├── _update_stage.py      # verified wheel and relocatable environment
-└── _update_worker.py     # activation, runtime verification, and offline rollback
+└── _updates/
+    ├── _self_update.py   # explicit release checks and updater handoff
+    ├── _update_check.py  # background GitHub-tag update notices
+    ├── _update_stage.py  # verified wheel and relocatable environment
+    └── _update_worker.py # activation, runtime verification, and offline rollback
 ```
 
 Files prefixed with `_` are package-internal. The single public entry

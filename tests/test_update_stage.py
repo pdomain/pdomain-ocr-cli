@@ -14,7 +14,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from pdomain_ocr_cli import _update_stage as staging
+from pdomain_ocr_cli._updates import _update_stage as staging
 
 _WHEEL = "pdomain_ocr_cli-1.2.3-py3-none-any.whl"
 _DIST = "pdomain-ocr-cli"

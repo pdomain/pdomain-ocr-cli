@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from pdomain_ocr_cli import _update_check
+from pdomain_ocr_cli._updates import _update_check
 
 
 class _FakeResponse:

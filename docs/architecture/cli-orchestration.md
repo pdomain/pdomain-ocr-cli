@@ -234,7 +234,7 @@ were updated for `pdomain-book-tools` 0.31.0 and `pdomain-ops` 0.12.2.
 
 - Sources: `pdomain_ocr_cli/ocr_to_txt.py`, the policy, planning, runtime,
   artifact, image-limit, and model-security modules under `pdomain_ocr_cli/_ocr/`,
-  `_update_check.py`, `_startup_notices.py`, `install.sh`, `install.ps1`,
+  `_updates/_update_check.py`, `_startup_notices.py`, `install.sh`, `install.ps1`,
   `pyproject.toml`, `scripts/do-release.sh`, and `scripts/release-common.sh`.
 - Tests: `tests/test_policy.py`, `tests/test_batch_plan.py`,
   `tests/test_main_errors.py`, `tests/test_artifacts.py`,

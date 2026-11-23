@@ -13,7 +13,7 @@ from pdomain_ocr_cli._ocr._hf_models import (
     DEFAULT_HF_REPO,
     DEFAULT_RECO_FILENAME,
 )
-from pdomain_ocr_cli._update_check import VERSION as _VERSION
+from pdomain_ocr_cli._updates._update_check import VERSION as _VERSION
 
 
 @dataclass
