@@ -48,5 +48,8 @@ C#, WinForms, Windows PowerShell 5.1, uv, and the user registry.
   Check whether the existing installer left a partial uv environment and
   record its cleanup. Verify that setup reports a pending restart separately
   from a ready runtime.
-- [ ] Keep build output, native screenshots, and local test results with the
-  [Windows verification plan](2026-11-24-windows-verifier.md).
+- [ ] Run `scripts/windows_native_acceptance.ps1` with `-InstallerPath` and
+  a fresh `-OutDir`. Review numbered screenshots of the setup, runtime, and
+  removal steps along with the result and diagnostic logs. The script uses
+  the registered uninstall command directly. Keep the Installed apps UI
+  and runtime prompts in the [Windows verification plan](2026-11-24-windows-verifier.md).

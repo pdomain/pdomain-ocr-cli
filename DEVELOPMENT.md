@@ -121,9 +121,26 @@ PowerShell. Select a published stable tag whose release has an OCR CLI wheel.
 The executable goes to `dist/windows-setup/OCR-CLI-Setup.exe`. It targets
 the tag passed at build time. The build produces an unsigned candidate.
 Run `pwsh -NoProfile -File tests/installers/windows_setup_test.ps1` to check
-the release selection contract. Use the
+the release selection contract.
+
+Run the native screenshot test in an unlocked desktop session on a
+disposable Windows guest with the Visual C++ runtime already installed.
+Start with a profile that has no OCR CLI setup registration. Use a fresh
+output directory for each run.
+
+```powershell
+powershell -NoProfile -STA -ExecutionPolicy Bypass `
+  -File .\scripts\windows_native_acceptance.ps1 `
+  -InstallerPath .\dist\windows-setup\OCR-CLI-Setup.exe `
+  -OutDir .\dist\windows-native-proof
+```
+
+Review the numbered PNGs and `result.json` in the output directory. The
+script drives setup, checks the installed runtime and user PATH, then
+cancels and confirms removal through the registered uninstall command.
+It saves diagnostics if a step fails. See the
 [Windows CLI setup plan](docs/plans/2026-11-24-windows-cli-setup.md) for
-native install and removal acceptance.
+standard-user, UAC, and Installed apps acceptance.
 
 Run `just mac-test` or `just win-test` to dispatch the manual GitHub Actions
 install test for the latest published release. The corresponding

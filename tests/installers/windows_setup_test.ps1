@@ -43,8 +43,8 @@ try { & $Installer -Uninstall -AppRemovalConfirmed -RemoveUv }
 catch { $CleanupRejected = $_.Exception.Message -match 'only to default app removal' }
 if (-not $CleanupRejected) { throw 'Native app confirmation must not approve optional cleanup.' }
 
-foreach ($Name in @('build.ps1', 'setup-worker.ps1')) {
-    $Path = Join-Path $Repo "installer/windows/$Name"
+foreach ($Name in @('installer/windows/build.ps1', 'scripts/windows_native_acceptance.ps1', 'installer/windows/setup-worker.ps1')) {
+    $Path = Join-Path $Repo $Name
     $Ast = [Management.Automation.Language.Parser]::ParseFile($Path, [ref]$Tokens, [ref]$Errors)
     if ($Errors.Count) { throw ($Errors | Out-String) }
 }
