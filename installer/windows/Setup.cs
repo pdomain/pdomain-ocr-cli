@@ -143,9 +143,17 @@ internal sealed class SetupSession : IDisposable
 internal sealed class SetupWindow : Form
 {
     private readonly SetupSession session;
+    private readonly Label modelExplanation = new Label
+    {
+        Text = "DocTR is the included OCR engine. Its models find and read text on scanned pages. " +
+            "Separate machine-learning layout files help identify page regions and their reading order. " +
+            "If you skip this step, OCR downloads any missing model files the first time you run it.",
+        AutoSize = true
+    };
     private readonly CheckBox downloadModels = new CheckBox
     {
-        Text = "Download DocTR OCR and page layout models", Checked = true, AutoSize = true, Enabled = false
+        Text = "Pre-download DocTR OCR and page layout model files",
+        Checked = true, AutoSize = true, Enabled = false
     };
     private readonly CheckBox checkUpdates = new CheckBox
     {
@@ -182,9 +190,10 @@ internal sealed class SetupWindow : Form
 
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 6
+            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 7
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -201,11 +210,17 @@ internal sealed class SetupWindow : Form
         buttons.Controls.Add(install);
         buttons.Controls.Add(runtime);
         layout.Controls.Add(status, 0, 0);
-        layout.Controls.Add(downloadModels, 0, 1);
-        layout.Controls.Add(checkUpdates, 0, 2);
-        layout.Controls.Add(progress, 0, 3);
-        layout.Controls.Add(log, 0, 4);
-        layout.Controls.Add(buttons, 0, 5);
+        layout.Controls.Add(modelExplanation, 0, 1);
+        layout.Controls.Add(downloadModels, 0, 2);
+        layout.Controls.Add(checkUpdates, 0, 3);
+        layout.Controls.Add(progress, 0, 4);
+        layout.Controls.Add(log, 0, 5);
+        layout.Controls.Add(buttons, 0, 6);
+        layout.SizeChanged += delegate
+        {
+            int width = layout.ClientSize.Width - layout.Padding.Horizontal - modelExplanation.Margin.Horizontal;
+            modelExplanation.MaximumSize = new Size(Math.Max(1, width), 0);
+        };
         Controls.Add(layout);
 
         AcceptButton = install;

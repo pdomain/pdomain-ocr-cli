@@ -38,10 +38,13 @@ if (-not $MismatchRejected -or $Probe.RequestedUrl -cne "$Base/tags/v1.2.3") {
     throw 'Native setup must refuse a release response with the wrong tag.'
 }
 
-$CleanupRejected = $false
-try { & $Installer -Uninstall -AppRemovalConfirmed -RemoveUv }
-catch { $CleanupRejected = $_.Exception.Message -match 'only to default app removal' }
-if (-not $CleanupRejected) { throw 'Native app confirmation must not approve optional cleanup.' }
+foreach ($Flag in @('RemoveUv', 'RemoveUvCache')) {
+    $CleanupRejected = $false
+    $Parameters = @{ Uninstall = $true; AppRemovalConfirmed = $true; $Flag = $true }
+    try { & $Installer @Parameters }
+    catch { $CleanupRejected = $_.Exception.Message -match 'only to default app removal' }
+    if (-not $CleanupRejected) { throw "Native app confirmation must not approve $Flag." }
+}
 
 foreach ($Name in @('installer/windows/build.ps1', 'scripts/windows_native_acceptance.ps1', 'installer/windows/setup-worker.ps1')) {
     $Path = Join-Path $Repo $Name
@@ -78,7 +81,11 @@ try {
     function uv { $global:LASTEXITCODE = 0; return $Root }
     function Get-WindowsSharedCleanupPreview {
         $Observed.previews++
-        @{ uv = @{ token = 'exact-uv' }; python = @{ token = 'exact-python' }; python_root = 'root'; python_base = 'base' }
+        @{
+            uv = @{ token = 'exact-uv' }
+            uv_cache = @{ token = 'exact-cache'; paths = @('cache') }
+            python = @{ token = 'exact-python' }; python_root = 'root'; python_base = 'base'
+        }
     }
     function Get-CliRuntimeCleanupPackage { @{ Version = '14.51'; Architecture = 'X64'; UninstallPath = 'runtime' } }
     function Invoke-UninstallWithClaimRelease {
@@ -90,7 +97,7 @@ try {
     }
     function Read-Host { throw 'Native confirmation must not require a terminal prompt.' }
 
-    Invoke-CliUninstall -SelectNativeCleanup { @{ Confirmed = $false; RemoveUv = $true } } 6>$null
+    Invoke-CliUninstall -SelectNativeCleanup { @{ Confirmed = $false; RemoveUv = $true; RemoveUvCache = $true } } 6>$null
     if ($Observed.executions -ne 0) { throw 'Native cancellation invoked removal.' }
     Invoke-CliUninstall -SelectNativeCleanup { @{ Confirmed = $true } } 6>$null
     if ($Observed.executions -ne 1 -or $Observed.selection -or $Observed.runtime) {
@@ -98,13 +105,14 @@ try {
     }
     Invoke-CliUninstall -SelectNativeCleanup {
         param($Tool, $Plan, $Runtime)
-        if ($Tool -cne $ToolPath -or $Plan.uv.token -cne 'exact-uv' -or $Runtime.UninstallPath -cne 'runtime') {
+        if ($Tool -cne $ToolPath -or $Plan.uv.token -cne 'exact-uv' -or
+            $Plan.uv_cache.paths[0] -cne 'cache' -or $Runtime.UninstallPath -cne 'runtime') {
             throw 'Native dialog did not receive the verified ownership preview.'
         }
-        @{ Confirmed = $true; RemoveUv = $true; RemoveModels = $true; RemoveVcRuntime = $true }
+        @{ Confirmed = $true; RemoveUv = $true; RemoveUvCache = $true; RemoveModels = $true; RemoveVcRuntime = $true }
     } 6>$null
     if ($Observed.executions -ne 2 -or $Observed.previews -ne 3 -or
-        $Observed.selection.uv -cne 'exact-uv' -or $Observed.selection.models -or
+        $Observed.selection.uv -cne 'exact-uv' -or $Observed.selection.uv_cache -cne 'exact-cache' -or $Observed.selection.models -or
         $Observed.selection.python -or $Observed.runtime.UninstallPath -cne 'runtime') {
         throw 'Only selected, eligible ownership proofs may reach removal.'
     }
@@ -114,13 +122,30 @@ try {
 Write-Output 'Native ownership selection contracts passed.'
 
 $Ast = [Management.Automation.Language.Parser]::ParseFile($Installer, [ref]$Tokens, [ref]$Errors)
-foreach ($Name in @('Get-NativeVcRuntimeStatus', 'Initialize-NativeVcRuntime', 'Assert-NativeVcRuntimeReady', 'Test-NativeVcRuntimeRestartPending')) {
+foreach ($Name in @('Select-VcRuntimeRegistration', 'Get-NativeVcRuntimeStatus', 'Initialize-NativeVcRuntime', 'Assert-NativeVcRuntimeReady', 'Test-NativeVcRuntimeRestartPending')) {
     $Function = $Ast.Find({
         param($Node)
         $Node -is [Management.Automation.Language.FunctionDefinitionAst] -and $Node.Name -eq $Name
     }, $false)
     if (-not $Function) { throw "Missing native runtime contract: $Name" }
     . ([scriptblock]::Create($Function.Extent.Text))
+}
+$Registrations = @(
+    @{
+        Publisher = 'Microsoft Corporation'; DisplayName = 'Microsoft Visual C++ v14 Redistributable (x64) - 14.52.37029'
+        DisplayVersion = '14.52.37029'; PSChildName = '{eb81a023-99e3-483f-b77f-ef8119282732}'
+        UninstallString = '"C:\ProgramData\Package Cache\VC_redist.x64.exe" /uninstall'
+    }
+    @{
+        Publisher = 'Microsoft Corporation'; DisplayName = 'Microsoft Visual C++ 2022 X64 Minimum Runtime - 14.52.37029'
+        DisplayVersion = '14.52.37029'; PSChildName = '{5eacce81-5f34-4c55-a1ca-a14332692ed4}'
+        UninstallString = 'MsiExec.exe /I{5eacce81-5f34-4c55-a1ca-a14332692ed4}'
+    }
+)
+$Detected = @(Select-VcRuntimeRegistration -Entries $Registrations)
+if ($Detected.Count -ne 1 -or $Detected[0].PackageId -cne 'eb81a023-99e3-483f-b77f-ef8119282732' -or
+    $Detected[0].UninstallPath -cne 'C:\ProgramData\Package Cache\VC_redist.x64.exe') {
+    throw 'Detect the v14 redistributable bundle and exclude individual MSI components.'
 }
 $NewRuntime = @{ PackageId = 'one'; Version = '14.51'; Architecture = 'X64'; UninstallPath = 'runtime' }
 $NativeProbe = @{

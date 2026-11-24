@@ -1,7 +1,9 @@
 param(
     [Parameter(Mandatory = $true)][string]$InstallerPath,
     [Parameter(Mandatory = $true)][string]$OutDir,
-    [switch]$RemoveOwnedTooling
+    [switch]$RemoveOwnedTooling,
+    [switch]$CaptureSimulatedRuntimePreview,
+    [switch]$DownloadModels
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,6 +39,7 @@ $PowerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0
 $ToolDir = Join-Path $Run 'tools'
 $Tool = Join-Path $ToolDir 'pdomain-ocr-cli'
 $Bin = Join-Path $Run 'bin'
+$Cache = Join-Path $Run 'cache'
 $Launcher = Join-Path $Bin 'pdomain-ocr.exe'
 $AppData = Join-Path $Run 'roaming'
 $Preference = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'pdomain-ocr\update.toml'
@@ -73,7 +76,8 @@ function Wait-NativeElement {
         [string]$Name,
         [int]$TimeoutSeconds = 30,
         [switch]$Disabled,
-        [switch]$BottomRow
+        [switch]$BottomRow,
+        [string]$WindowTitle
     )
     $Deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     $Condition = if ($Name) { [Windows.Automation.PropertyCondition]::new($Automation::NameProperty, $Name) }
@@ -83,6 +87,10 @@ function Wait-NativeElement {
         if ($Process.MainWindowHandle -ne [IntPtr]::Zero) {
             try {
                 $Window = $Automation::FromHandle($Process.MainWindowHandle)
+                if ($WindowTitle -and $Window.Current.Name -cne $WindowTitle) {
+                    Start-Sleep -Milliseconds 200
+                    continue
+                }
                 if (-not $Name) { return $Window }
                 $Elements = $Window.FindAll($Descendants, $Condition)
                 foreach ($Element in $Elements) {
@@ -152,6 +160,74 @@ function Confirm-TestOwnedPath([string]$Path) {
     }
 }
 
+function Get-NativeRuntimeHashes {
+    foreach ($Name in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+        $Path = Join-Path ([Environment]::SystemDirectory) $Name
+        if (Test-Path -LiteralPath $Path -PathType Leaf) {
+            '{0}:{1}' -f $Name, (Get-FileHash -LiteralPath $Path).Hash
+        }
+    }
+}
+
+function Scroll-UninstallPreview([Diagnostics.Process]$Process, [string]$Key) {
+    $Window = Wait-NativeElement $Process
+    $EditCondition = [Windows.Automation.PropertyCondition]::new(
+        $Automation::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
+    $Details = $Window.FindFirst($Descendants, $EditCondition)
+    if (-not $Details -or $Details.Current.BoundingRectangle.IsEmpty) {
+        # The readonly preview occupies the center of the uninstall window.
+        $Details = $Window
+    }
+    Click-NativeElement $Details
+    [Windows.Forms.SendKeys]::SendWait($Key)
+}
+
+function Save-SimulatedRuntimePreview([Reflection.Assembly]$SetupAssembly) {
+    $WorkerStream = $SetupAssembly.GetManifestResourceStream('setup-worker.ps1')
+    if (-not $WorkerStream) { throw 'The setup executable has no bundled native worker.' }
+    $Reader = [IO.StreamReader]::new($WorkerStream)
+    try { $Worker = $Reader.ReadToEnd() }
+    finally { $Reader.Dispose() }
+    $Tokens = $null
+    $Errors = $null
+    $WorkerAst = [Management.Automation.Language.Parser]::ParseInput($Worker, [ref]$Tokens, [ref]$Errors)
+    $Preview = $WorkerAst.Find({
+        param($Node)
+        $Node -is [Management.Automation.Language.FunctionDefinitionAst] -and $Node.Name -ceq 'Show-NativeUninstall'
+    }, $true)
+    if ($Errors.Count -or -not $Preview) { throw 'The bundled worker did not provide the native uninstall preview.' }
+
+    # Load only the preview definition. No worker entry point or uninstall callback runs.
+    $Script = Join-Path $Run 'simulated-runtime-preview.ps1'
+    $Preview.Extent.Text + @'
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+[Windows.Forms.Application]::EnableVisualStyles()
+$Root = 'C:\SIMULATED-PREVIEW'
+$Runtime = @{
+    Version = '14.52.37029'
+    Architecture = 'x64'
+    UninstallPath = (Join-Path $Root 'VC_redist.x64.exe')
+}
+$Choice = Show-NativeUninstall -Tool (Join-Path $Root 'OCR CLI') -Launcher (Join-Path $Root 'pdomain-ocr.exe') -RuntimePackage $Runtime
+if ($Choice.Confirmed -or $Choice.RemoveVcRuntime) { exit 1 }
+'@ | Set-Content -LiteralPath $Script -Encoding UTF8
+    $Arguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $Script
+    $PreviewProcess = Start-Process -FilePath $PowerShell -ArgumentList $Arguments -PassThru
+    try {
+        $null = Wait-NativeElement $PreviewProcess 'Also remove Microsoft Visual C++ Redistributable 14.52.37029 (x64)'
+        $null = Wait-NativeElement $PreviewProcess 'Cancel'
+        Scroll-UninstallPreview $PreviewProcess '^{END}'
+        Save-Screenshot '11-simulated-owned-visual-cpp-preview'
+        [Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Wait-NativeExit $PreviewProcess 0
+        $Results.simulated_runtime_preview_dismissed = $true
+    } finally {
+        if (-not $PreviewProcess.HasExited) { $PreviewProcess.Kill() }
+        $PreviewProcess.Dispose()
+    }
+}
+
 function Wait-OptInCompletion([Diagnostics.Process]$Process) {
     $Deadline = [DateTime]::UtcNow.AddSeconds(180)
     do {
@@ -180,19 +256,30 @@ function Wait-OptInCompletion([Diagnostics.Process]$Process) {
     throw 'Optional cleanup did not report completion.'
 }
 
-function Start-RegisteredUninstall {
+function Start-RegisteredUninstall([switch]$ProbeRuntime) {
     $Entry = Get-ItemProperty -LiteralPath $RegistryKey
     $Receipt = Get-Content -LiteralPath (Join-Path $ProgramsRoot 'install.json') -Raw | ConvertFrom-Json
     $Worker = Join-Path $ProgramsRoot 'setup-worker.ps1'
     $Arguments = '-NoLogo -NoProfile -NonInteractive -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Mode Uninstall' -f $Worker
     $Expected = '"{0}" {1}' -f $PowerShell, $Arguments
     if ($Receipt.launcher -ine $Launcher -or $Receipt.tool_dir -ine $ToolDir -or
+        $Receipt.environment.UV_CACHE_DIR -ine $Cache -or
         $Entry.UninstallString -ine $Expected -or $Entry.InstallLocation -ine $ProgramsRoot -or
         -not (Test-Path -LiteralPath $Worker -PathType Leaf)) {
         throw 'The native receipt or registered command does not match this test installation.'
     }
     $Entry.UninstallString | Set-Content -LiteralPath (Join-Path $OutDir 'registered-command.txt') -Encoding UTF8
-    Start-Process -FilePath $PowerShell -ArgumentList $Arguments -PassThru
+    # Launch like Installed Apps, without a cache override inherited from the test shell.
+    $PreviousCache = $env:UV_CACHE_DIR
+    $PreviousRuntime = $env:PD_OCR_SKIP_VC_RUNTIME
+    try {
+        $env:UV_CACHE_DIR = $null
+        $env:PD_OCR_SKIP_VC_RUNTIME = if ($ProbeRuntime) { $null } else { '1' }
+        Start-Process -FilePath $PowerShell -ArgumentList $Arguments -PassThru
+    } finally {
+        $env:UV_CACHE_DIR = $PreviousCache
+        $env:PD_OCR_SKIP_VC_RUNTIME = $PreviousRuntime
+    }
 }
 
 function Get-UserPath {
@@ -284,6 +371,7 @@ try {
         throw 'Use a clean disposable profile. An OCR CLI launcher, setup window, or native install already exists.'
     }
     $UserPath = Get-UserPath
+    $OriginalRuntimeHashes = @(Get-NativeRuntimeHashes) -join [Environment]::NewLine
     $OriginalPreference = if (Test-Path -LiteralPath $Preference -PathType Leaf) { (Get-FileHash -LiteralPath $Preference).Hash }
     $SetupAssembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($InstallerPath))
     $TagStream = $SetupAssembly.GetManifestResourceStream('release-tag')
@@ -302,7 +390,7 @@ try {
     $env:UV_TOOL_DIR = $ToolDir
     $env:UV_TOOL_BIN_DIR = $Bin
     $env:UV_PYTHON_INSTALL_DIR = Join-Path $Run 'python'
-    $env:UV_CACHE_DIR = Join-Path $Run 'cache'
+    $env:UV_CACHE_DIR = $Cache
     $env:UV_INSTALL_DIR = $Bin
     $env:UV_UNMANAGED_INSTALL = $null
     $env:UV_NO_MODIFY_PATH = $null
@@ -335,23 +423,27 @@ try {
     $Results.setup_cancel_preserved_baseline = $true
 
     $NativeProcess = Start-Process -FilePath $SetupCopy -PassThru
-    $Models = Wait-NativeElement $NativeProcess 'Download DocTR OCR and page layout models'
+    $Models = Wait-NativeElement $NativeProcess 'Pre-download DocTR OCR and page layout model files'
     $Toggle = $null
     $HasToggle = $Models.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$Toggle)
     if ($HasToggle -and $Toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
         throw 'Setup did not start with model downloads selected.'
     }
-    Click-NativeElement $Models
-    Start-Sleep -Milliseconds 200
-    if ($HasToggle) {
-        if ($Toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) {
-            throw 'The model download selection did not clear.'
-        }
-        $Results.skip_models_checked = $true
+    if ($DownloadModels) {
+        Save-Screenshot '03-setup-model-download-selected'
     } else {
-        Write-ProgressLog 'The checkbox provider does not expose TogglePattern. Review 03-setup-skip-models.png.'
+        Click-NativeElement $Models
+        Start-Sleep -Milliseconds 200
+        if ($HasToggle) {
+            if ($Toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) {
+                throw 'The model download selection did not clear.'
+            }
+            $Results.skip_models_checked = $true
+        } else {
+            Write-ProgressLog 'The checkbox provider does not expose TogglePattern. Review 03-setup-skip-models.png.'
+        }
+        Save-Screenshot '03-setup-skip-models'
     }
-    Save-Screenshot '03-setup-skip-models'
     $Install = Wait-NativeElement $NativeProcess 'Install'
     $InstallStarted = $true
     Click-NativeElement $Install
@@ -371,6 +463,21 @@ try {
     }
     $Results.installed_apps_registration = $true
     $Receipt = Get-Content -LiteralPath (Join-Path $ProgramsRoot 'install.json') -Raw | ConvertFrom-Json
+    if ($Receipt.environment.UV_CACHE_DIR -ine $Cache) {
+        throw 'Native setup did not retain the isolated package cache path.'
+    }
+    Confirm-TestOwnedPath $Cache
+    $ResolvedCache = (& $Receipt.uv cache dir | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $ResolvedCache -ine $Cache) {
+        throw 'uv did not identify the isolated package cache.'
+    }
+    $CachedPackages = @(Get-ChildItem -LiteralPath $Cache -Directory -Filter 'archive-v*' |
+        ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory })
+    if (-not $CachedPackages.Count) { throw 'Setup did not populate the isolated package cache.' }
+    foreach ($Package in $CachedPackages) { Confirm-TestOwnedPath $Package.FullName }
+    $Results.uv_cache_path = $Cache
+    $Results.cached_package_archives_before = $CachedPackages.Count
+    $CachedPackages.FullName | Set-Content -LiteralPath (Join-Path $OutDir 'uv-cache-before.txt') -Encoding UTF8
     $ToolPython = Join-Path $Tool 'Scripts\python.exe'
     $BasePython = (& $ToolPython -I -c 'from pathlib import Path; import sys; print(Path(sys._base_executable).resolve())' | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not [IO.Path]::IsPathRooted($BasePython)) {
@@ -399,25 +506,51 @@ try {
             $RetainedRuntimes[$Runtime] = (Get-FileHash -LiteralPath $Runtime).Hash
         }
     }
-    if ((Test-Path -LiteralPath $env:HF_HUB_CACHE) -and
-        (Get-ChildItem -LiteralPath $env:HF_HUB_CACHE -Directory -Filter 'models--*' | Select-Object -First 1)) {
-        throw 'Model repositories were downloaded despite clearing the setup option.'
+    $CachedModels = @()
+    if (Test-Path -LiteralPath $env:HF_HUB_CACHE) {
+        $CachedModels = @(Get-ChildItem -LiteralPath $env:HF_HUB_CACHE -Directory -Filter 'models--*')
     }
-    $Results.no_model_prefetch = $true
+    if ($DownloadModels) {
+        $ModelWeights = @(Get-ChildItem -LiteralPath $env:HF_HUB_CACHE -Recurse -File |
+            Where-Object { $_.Length -ge 1MB -and ($_.FullName -match '\\blobs\\' -or
+                $_.Extension -in '.pt', '.pth', '.bin', '.safetensors', '.onnx') } |
+            Group-Object Length | ForEach-Object { $_.Group[0] })
+        if ($CachedModels.Count -lt 2 -or $ModelWeights.Count -lt 3) {
+            throw 'Setup did not populate the isolated OCR and layout model caches.'
+        }
+        $Results.model_repositories_downloaded = @($CachedModels.Name)
+        $Results.model_weights_downloaded = @($ModelWeights | ForEach-Object { @{name = $_.Name; bytes = $_.Length} })
+    } elseif ($CachedModels.Count) {
+        throw 'Model repositories were downloaded despite clearing the setup option.'
+    } else {
+        $Results.no_model_prefetch = $true
+    }
     Write-ProgressLog 'Starting a new terminal with the persisted Windows PATH to check version and runtime'
     Test-NewTerminal $Version
     $Results.terminal_path_version_runtime = $true
 
     $Sentinel = Join-Path $Run 'keep.txt'
     'keep me' | Set-Content -LiteralPath $Sentinel
-    $NativeProcess = Start-RegisteredUninstall
+    # This pass exercises read-only runtime eligibility and always dismisses the dialog.
+    $NativeProcess = Start-RegisteredUninstall -ProbeRuntime
     $Cancel = Wait-NativeElement $NativeProcess 'Cancel'
+    $null = Wait-NativeElement $NativeProcess 'Also remove Microsoft Visual C++ Redistributable' -Disabled
+    $Results.actual_runtime_preview_ineligible = $true
     Save-Screenshot '07-uninstall-preview'
+    Scroll-UninstallPreview $NativeProcess '^{END}'
+    Save-Screenshot '07a-uninstall-preview-runtime-and-settings'
+    [Windows.Forms.SendKeys]::SendWait('^{HOME}')
+    if ($RemoveOwnedTooling) {
+        Click-NativeElement (Wait-NativeElement $NativeProcess 'Select all eligible uv components')
+        Save-Screenshot '07b-uninstall-uv-components-selected'
+    }
     Click-NativeElement $Cancel
     Wait-NativeExit $NativeProcess 0
     Save-Screenshot '08-uninstall-cancelled'
-    if (-not (Test-Path -LiteralPath $RegistryKey) -or -not (Test-Path -LiteralPath $Launcher)) {
-        throw 'Cancel removed the installation.'
+    $RemainingPackages = @($CachedPackages | Where-Object { Test-Path -LiteralPath $_.FullName })
+    if (-not (Test-Path -LiteralPath $RegistryKey) -or -not (Test-Path -LiteralPath $Launcher) -or
+        $RemainingPackages.Count -ne $CachedPackages.Count) {
+        throw 'Cancel removed part of the installation or package cache.'
     }
     $Results.uninstall_cancel_preserved_install = $true
 
@@ -426,12 +559,24 @@ try {
         $null = Wait-NativeElement $NativeProcess 'Also remove Microsoft Visual C++ Redistributable' -Disabled
         Click-NativeElement (Wait-NativeElement $NativeProcess 'Also remove uv executables')
         Click-NativeElement (Wait-NativeElement $NativeProcess 'Also remove Managed Python')
+        Click-NativeElement (Wait-NativeElement $NativeProcess 'Also clear the uv package cache')
         Start-Sleep -Milliseconds 150
     }
     $Approve = Wait-NativeElement $NativeProcess 'OK'
     Save-Screenshot '09-uninstall-confirmation'
     Click-NativeElement $Approve
     if ($RemoveOwnedTooling) {
+        $ConfirmCache = Wait-NativeElement $NativeProcess 'Yes' -WindowTitle 'Clear the uv package cache?'
+        Save-Screenshot '09b-uv-cache-confirmation'
+        $Warning = Wait-NativeElement $NativeProcess -WindowTitle 'Clear the uv package cache?'
+        $WarningPaths = @($Warning.FindAll($Descendants, [Windows.Automation.Condition]::TrueCondition) |
+            ForEach-Object { $_.Current.Name -split '\r?\n' } |
+            ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(?:[A-Za-z]:\\|\\\\)' })
+        if ($WarningPaths.Count -ne 1 -or $WarningPaths[0] -ine $Cache) {
+            Click-NativeElement (Wait-NativeElement $NativeProcess 'No' -WindowTitle 'Clear the uv package cache?')
+            throw 'The cache warning did not name only the isolated package cache.'
+        }
+        Click-NativeElement $ConfirmCache
         $Outcome = Wait-OptInCompletion $NativeProcess
         $Outcome | Set-Content -LiteralPath (Join-Path $OutDir 'optional-results.txt') -Encoding UTF8
     } else {
@@ -446,15 +591,26 @@ try {
     if ((Get-Content -LiteralPath $Sentinel -Raw).Trim() -cne 'keep me') {
         throw 'Uninstall changed an unrelated file.'
     }
+    if ($DownloadModels) {
+        $MissingModels = @(($CachedModels + $ModelWeights) | Where-Object { -not (Test-Path -LiteralPath $_.FullName) })
+        if ($MissingModels.Count) {
+            throw 'Uninstall removed an unselected model cache or weight.'
+        }
+        $Results.unselected_model_caches_preserved = $true
+    }
     $SavedPreference = Join-Path $AppData 'pdomain-ocr\update.toml'
     if (-not (Test-Path -LiteralPath $SavedPreference -PathType Leaf)) {
         throw 'Setup did not write the preference in the isolated Windows configuration, or uninstall removed it.'
     }
+    $RemainingPackages = @($CachedPackages | Where-Object { Test-Path -LiteralPath $_.FullName })
+    $Results.cached_package_archives_after = $RemainingPackages.Count
     if ($RemoveOwnedTooling) {
         foreach ($Runtime in $ExpectedRemovals) {
             if (Test-Path -LiteralPath $Runtime) { throw "Selected test-owned tooling was retained: $Runtime" }
         }
+        if ($RemainingPackages.Count) { throw 'Selected package cache cleanup retained cached packages.' }
         $Results.opt_in_uv_and_python_removed = $true
+        $Results.opt_in_uv_cache_cleared = $true
     } else {
         foreach ($Runtime in $RetainedRuntimes.Keys) {
             if (-not (Test-Path -LiteralPath $Runtime -PathType Leaf) -or
@@ -462,9 +618,17 @@ try {
                 throw 'Default removal did not preserve uv and base Python.'
             }
         }
+        if ($RemainingPackages.Count -ne $CachedPackages.Count) {
+            throw 'Default removal did not preserve the package cache.'
+        }
         $Results.default_uninstall = $true
         $Results.uv_and_python_retained = $true
     }
+    if ($CaptureSimulatedRuntimePreview) { Save-SimulatedRuntimePreview $SetupAssembly }
+    if ((@(Get-NativeRuntimeHashes) -join [Environment]::NewLine) -cne $OriginalRuntimeHashes) {
+        throw 'Visual C++ runtime files changed during the acceptance test.'
+    }
+    $Results.visual_cpp_runtime_preserved = $true
     $Results.isolated_settings_retained = $true
     $Results.passed = $true
 } catch {

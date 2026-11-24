@@ -41,6 +41,10 @@ $WorkerPath = Join-Path $Root 'setup-worker.ps1'
 $InstallerPath = Join-Path $Root 'install.ps1'
 $StatePath = Join-Path $Root 'install.json'
 $UninstallCommand = '"{0}" -NoLogo -NoProfile -NonInteractive -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -Mode Uninstall' -f $PowerShell, $WorkerPath
+$RetainedEnvironment = @(
+    'PD_SUITE_DATA_DIR', 'UV_PYTHON_INSTALL_DIR', 'UV_CACHE_DIR', 'XDG_CONFIG_HOME',
+    'HF_HOME', 'HF_HUB_CACHE', 'HUGGINGFACE_HUB_CACHE'
+)
 
 function Assert-PersistentPath {
     param([string]$Path, [string]$Description)
@@ -113,9 +117,9 @@ function Register-OcrCli {
         $env:UV_TOOL_DIR = $Previous.tool_dir
         $env:UV_TOOL_BIN_DIR = Split-Path -Parent $Previous.launcher
     }
-    foreach ($Name in @('UV_TOOL_DIR', 'UV_TOOL_BIN_DIR', 'UV_INSTALL_DIR', 'UV_UNMANAGED_INSTALL',
-        'CARGO_DIST_FORCE_INSTALL_DIR', 'CARGO_HOME', 'UV_CACHE_DIR', 'UV_PYTHON_INSTALL_DIR',
-        'HF_HOME', 'PD_SUITE_DATA_DIR', 'XDG_BIN_HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'APPDATA')) {
+    $PathOverrides = @('UV_TOOL_DIR', 'UV_TOOL_BIN_DIR', 'UV_INSTALL_DIR', 'UV_UNMANAGED_INSTALL',
+        'CARGO_DIST_FORCE_INSTALL_DIR', 'CARGO_HOME', 'XDG_BIN_HOME', 'XDG_DATA_HOME', 'APPDATA')
+    foreach ($Name in ($PathOverrides + $RetainedEnvironment)) {
         $Override = [Environment]::GetEnvironmentVariable($Name, 'Process')
         if ($Override) { Assert-PersistentPath -Path $Override -Description $Name }
     }
@@ -152,7 +156,7 @@ function Register-OcrCli {
         app_data = $AppData
         environment = @{}
     }
-    foreach ($Name in @('PD_SUITE_DATA_DIR', 'UV_PYTHON_INSTALL_DIR', 'XDG_CONFIG_HOME', 'HF_HOME')) {
+    foreach ($Name in $RetainedEnvironment) {
         $State.environment[$Name] = [Environment]::GetEnvironmentVariable($Name, 'Process')
     }
 
@@ -241,16 +245,18 @@ function Show-NativeUninstall {
     $Choice = @{
         Confirmed = $false
         RemoveUv = $false
+        RemoveUvCache = $false
         RemoveModels = $false
         RemovePython = $false
         RemoveVcRuntime = $false
         RemoveSettings = $false
     }
+    $CachePaths = @()
     $Window = [Windows.Forms.Form]::new()
     $Window.Text = 'Uninstall OCR CLI'
     $Window.StartPosition = 'CenterScreen'
-    $Window.Size = [Drawing.Size]::new(720, 565)
-    $Window.MinimumSize = [Drawing.Size]::new(540, 440)
+    $Window.Size = [Drawing.Size]::new(720, 625)
+    $Window.MinimumSize = [Drawing.Size]::new(540, 470)
     $Window.AutoScaleMode = 'Dpi'
     try {
         $Layout = [Windows.Forms.TableLayoutPanel]::new()
@@ -294,23 +300,34 @@ function Show-NativeUninstall {
         $Components = @(
             @{
                 Name = 'uv'; Label = 'uv executables'; Selection = 'RemoveUv'
-                Description = 'Removing uv can break other tools or scripts that use it. The uv package cache stays.'
+                Description = 'Removes the listed uv executables. Other tools or scripts that use uv can stop working.'
+                Unavailable = 'Kept because setup has no verified record of installing the uv executables.'
             }
             @{
-                Name = 'models'; Label = 'Downloaded OCR model entries'; Selection = 'RemoveModels'
-                Description = 'Removes the listed model cache entries used for text and page layout detection. OCR may download them again. Shared model files stay.'
+                Name = 'uv_cache'; Label = 'uv package cache'; Selection = 'RemoveUvCache'
+                CheckboxText = 'Also clear the uv package cache'
+                Description = 'Clears all cached uv packages at the listed location, including packages used by other tools. uv may need to download them again.'
+                Unavailable = 'Kept because setup has no verified uv package cache location to clear.'
             }
             @{
                 Name = 'python'; Label = 'Managed Python'; Selection = 'RemovePython'
                 Description = 'Removes the listed Python version installed through uv. Other tools or virtual environments that use this exact build can stop working.'
+                Unavailable = 'Kept because setup found no verified Python installation it could remove.'
+            }
+            @{
+                Name = 'models'; Label = 'Downloaded OCR model entries'; Selection = 'RemoveModels'
+                Description = 'Removes the listed model cache entries used for text and page layout detection. OCR may download them again. Shared model files stay.'
+                Unavailable = 'Kept because setup found no verified OCR model cache entries it could remove.'
             }
             @{
                 Name = 'runtime'; Label = 'Microsoft Visual C++ Redistributable'; Selection = 'RemoveVcRuntime'
                 Description = 'Removes the listed Microsoft libraries. Other Windows apps can stop starting. Windows may ask for administrator permission or a restart.'
+                Unavailable = 'Kept because setup found no matching Visual C++ Redistributable it could remove.'
             }
             @{
                 Name = 'settings'; Label = 'OCR CLI settings'; Selection = 'RemoveSettings'
                 Description = 'Removes the saved automatic update preference. A future install can ask for the preference again. OCR input and output files stay.'
+                Unavailable = 'No readable OCR CLI update preference file is available to remove.'
             }
         )
         $Boxes = @{}
@@ -328,9 +345,10 @@ function Show-NativeUninstall {
                 $Entry = $Plan.($Component.Name)
                 if ($Entry -and $Entry.token) { $Paths = @($Entry.paths | Where-Object { $_ }) }
             }
+            if ($Component.Name -eq 'uv_cache') { $CachePaths = $Paths }
             $Box = [Windows.Forms.CheckBox]::new()
             $Box.AutoSize = $true
-            $Box.Text = "Also remove $Label"
+            $Box.Text = if ($Component.CheckboxText) { $Component.CheckboxText } else { "Also remove $Label" }
             $Box.Checked = $false
             $Box.Enabled = $Paths.Count -gt 0
             $Options.Controls.Add($Box)
@@ -345,7 +363,9 @@ function Show-NativeUninstall {
             if ($Box.Enabled) {
                 foreach ($Path in $Paths) { $Lines.Add("  $Path") }
             } else {
-                $Lines.Add('  Kept because setup could not verify ownership and eligibility.')
+                $Reason = if ($Plan -and $Plan.reasons) { $Plan.reasons.($Component.Name) }
+                if (-not $Reason) { $Reason = $Component.Unavailable }
+                $Lines.Add("  $Reason")
             }
         }
         $Preview.Lines = $Lines.ToArray()
@@ -365,6 +385,16 @@ function Show-NativeUninstall {
         $Ok.Text = 'OK'
         $Ok.DialogResult = 'OK'
         $Actions.Controls.Add($Ok)
+        $SelectUv = [Windows.Forms.Button]::new()
+        $SelectUv.Text = 'Select all eligible uv components'
+        $SelectUv.AutoSize = $true
+        $UvBoxes = @($Boxes.RemoveUv, $Boxes.RemoveUvCache, $Boxes.RemovePython |
+            Where-Object { $_.Enabled })
+        $SelectUv.Enabled = $UvBoxes.Count -gt 0
+        $SelectUv.Add_Click({
+            foreach ($UvBox in $UvBoxes) { $UvBox.Checked = $true }
+        }.GetNewClosure())
+        $Actions.Controls.Add($SelectUv)
         $Window.CancelButton = $Cancel
         $Window.AcceptButton = $Cancel
         $Window.ActiveControl = $Cancel
@@ -379,6 +409,15 @@ function Show-NativeUninstall {
         $Window.Dispose()
     }
 
+    if ($Choice.RemoveUvCache) {
+        $NewLine = [Environment]::NewLine
+        $ListedCachePaths = $CachePaths -join $NewLine
+        $Warning = "Clear all cached uv packages at the following location?$NewLine$NewLine$ListedCachePaths$NewLine$NewLine"
+        $Warning += 'This cache may contain packages for other tools. uv may need to download them again. Environments linked to the cache may need to be reinstalled.'
+        $Choice.RemoveUvCache = [Windows.Forms.MessageBox]::Show(
+            $Warning, 'Clear the uv package cache?', 'YesNo', 'Warning', 'Button2'
+        ) -eq [Windows.Forms.DialogResult]::Yes
+    }
     if ($Choice.RemoveVcRuntime) {
         $Warning = "Removing this Microsoft Visual C++ Redistributable can stop other Windows apps from starting.$([Environment]::NewLine)$([Environment]::NewLine)Remove version $($RuntimePackage.Version) ($($RuntimePackage.Architecture)) as well as OCR CLI?"
         $Choice.RemoveVcRuntime = [Windows.Forms.MessageBox]::Show(
@@ -403,8 +442,13 @@ function Remove-RegisteredOcrCli {
         if (-not (Test-Path -LiteralPath $State.uv -PathType Leaf)) {
             throw 'The uv executable recorded by setup is missing. Reinstall OCR CLI and retry removal.'
         }
-        foreach ($Name in @('PD_SUITE_DATA_DIR', 'UV_PYTHON_INSTALL_DIR', 'XDG_CONFIG_HOME', 'HF_HOME')) {
-            [Environment]::SetEnvironmentVariable($Name, $State.environment.$Name, 'Process')
+        if ($State.environment) {
+            foreach ($Name in $RetainedEnvironment) {
+                $Override = $State.environment.PSObject.Properties[$Name]
+                if ($Override) {
+                    [Environment]::SetEnvironmentVariable($Name, $Override.Value, 'Process')
+                }
+            }
         }
         $env:UV_TOOL_DIR = $State.tool_dir
         $env:UV_TOOL_BIN_DIR = Split-Path -Parent $State.launcher
@@ -423,7 +467,7 @@ function Remove-RegisteredOcrCli {
         $UninstallOutput = @(& $InstallerPath -Uninstall -SelectNativeCleanup $Selector 6>&1)
         if (-not $SelectionState.Confirmed) { return }
         $CleanupOutcomes = @($UninstallOutput | ForEach-Object { [string]$_ } |
-            Where-Object { $_ -match '^(Removed|Kept|Keeping|Restart Windows) ' })
+            Where-Object { $_ -match '^(Removed|Cleared|Kept|Keeping|Could not fully clear|Restart Windows) ' })
     } else {
         $Choice = [Windows.Forms.MessageBox]::Show(
             'OCR CLI is already absent. Remove its remaining setup entry?',

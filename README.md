@@ -76,13 +76,17 @@ curl -sSL https://raw.githubusercontent.com/pdomain/pdomain-ocr-cli/master/insta
 When a release includes `OCR-CLI-Setup.exe`, open it. Setup checks for the
 Microsoft Visual C++ Redistributable (x64) first. If needed, choose
 **Install Visual C++ Runtime** and approve the Windows prompt. Choose
-**Install** when setup confirms the runtime is ready. Open a new terminal and run `pdomain-ocr --help`. Remove this installation
-from **Settings → Apps → Installed apps → OCR CLI**. The removal window
-shows where OCR CLI is installed and enables optional cleanup only when
-setup can verify ownership. You can select eligible models, uv, managed
-Python, the Microsoft Visual C++ Redistributable, or OCR CLI's saved
-update preference. The window explains each choice and shows the eligible
-paths. All choices start off. OCR inputs and outputs stay on disk.
+**Install** when setup confirms the runtime is ready. **Pre-download**
+fetches the DocTR OCR and page layout model files during setup. If you skip
+it, OCR downloads missing files the first time you run it. Open a new
+terminal and run `pdomain-ocr --help`.
+
+Remove this installation from **Settings → Apps → Installed apps → OCR CLI**.
+The removal window lists the paths and explains any unavailable choices.
+You can select eligible models, uv executables, managed Python, the Microsoft
+Visual C++ Redistributable, or OCR CLI's saved update preference. Clearing
+the uv package cache is a separate choice that can affect other uv tools.
+All choices start off. OCR inputs and outputs stay on disk.
 
 **Windows (PowerShell):**
 

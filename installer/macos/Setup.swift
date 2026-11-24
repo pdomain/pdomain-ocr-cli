@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 
 final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private static let modelDownloadTitle = "Pre-download DocTR OCR and page layout model files"
     private let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 800, height: 610),
         styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -10,9 +11,10 @@ final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let status = NSTextField(wrappingLabelWithString: "Checking this Mac…")
     private let modelExplanation = NSTextField(wrappingLabelWithString:
         "DocTR is the included OCR engine. Its models find and read text on scanned pages. " +
-        "Separate machine-learning layout files help identify page regions and their reading order."
+        "Separate machine-learning layout files help identify page regions and their reading order. " +
+        "If you skip this step, OCR downloads any missing model files the first time you run it."
     )
-    private let models = NSButton(checkboxWithTitle: "Download DocTR OCR and page layout model files during setup", target: nil, action: nil)
+    private let models = NSButton(checkboxWithTitle: Setup.modelDownloadTitle, target: nil, action: nil)
     private let updates = NSButton(checkboxWithTitle: "Automatically check for updates", target: nil, action: nil)
     private let uvCleanup = NSButton(checkboxWithTitle: "Also remove the listed uv files", target: nil, action: nil)
     private let pythonCleanup = NSButton(checkboxWithTitle: "Also remove the listed managed Python", target: nil, action: nil)
@@ -111,7 +113,7 @@ final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate {
         close.isHidden = false
         modelExplanation.isHidden = removing
         models.isHidden = removing
-        models.title = removing ? "Also remove the listed OCR and page layout model entries" : "Download DocTR OCR and page layout model files during setup"
+        models.title = removing ? "Also remove the listed OCR and page layout model entries" : Setup.modelDownloadTitle
         models.state = removing ? .off : .on
         modelCleanupToken = nil
         uvCleanupToken = nil

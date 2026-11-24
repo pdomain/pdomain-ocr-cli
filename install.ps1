@@ -21,6 +21,7 @@ param(
     [switch]$UninstallPreview,
     [switch]$RemoveVcRuntime,
     [switch]$RemoveUv,
+    [switch]$RemoveUvCache,
     [switch]$RemoveModels,
     [switch]$RemovePython,
     [string]$ReleaseTag,
@@ -532,7 +533,7 @@ function Select-VcRuntimeRegistration {
     param([object[]]$Entries)
     foreach ($Entry in $Entries) {
         if ($Entry.Publisher -cne "Microsoft Corporation" -or
-            $Entry.DisplayName -notmatch '^Microsoft Visual C\+\+ [0-9]{4}(?:-[0-9]{4})? Redistributable \(x64\) - 14\.[0-9.]+$' -or
+            $Entry.DisplayName -notmatch '^Microsoft Visual C\+\+ (?:[0-9]{4}(?:-[0-9]{4})?|v14) Redistributable \(x64\) - 14\.[0-9.]+$' -or
             $Entry.DisplayVersion -notmatch '^14\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$') {
             continue
         }
@@ -1046,16 +1047,22 @@ function Get-InstalledLauncher {
 }
 
 function Get-CliRuntimeCleanupPackage {
-    param([string]$Tool)
+    param([string]$Tool, [hashtable]$Reasons = @{})
     $Python = [IO.Path]::Combine($Tool, "Scripts", "python.exe")
-    if (-not (Test-Path -LiteralPath $Python -PathType Leaf) -or
-        (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $Tool) "pdomain-ocr-simple-gui"))) {
+    if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
+        $Reasons.runtime = "The installed Python is missing, so setup cannot read the runtime ownership record."
+        return
+    }
+    if (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $Tool) "pdomain-ocr-simple-gui")) {
+        $Reasons.runtime = "OCR Simple GUI is installed and may use this runtime."
         return
     }
     $Packages = @(Get-VcRuntimeRegistration)
     if ($Packages.Count -ne 1 -or -not $Packages[0].UninstallPath) {
+        $Reasons.runtime = "Windows does not provide a single supported x64 redistributable uninstall entry."
         return
     }
+    $Reasons.runtime = "This Visual C++ installation has no matching ownership record exclusive to OCR CLI."
     $Previous = $env:PDOMAIN_OCR_VC_RUNTIME_CLAIM
     try {
         $env:PDOMAIN_OCR_VC_RUNTIME_CLAIM = ConvertTo-Json -InputObject $Packages[0] -Compress
@@ -1108,6 +1115,7 @@ function Get-WindowsSharedCleanupCode {
 import hashlib
 import json
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -1228,15 +1236,53 @@ def python_selections(root, base):
         pass
     return []
 
+def uv_cache_preview():
+    try:
+        reported = subprocess.run(
+            [str(uv), "cache", "dir"], check=True, capture_output=True, text=True, timeout=10,
+        ).stdout.strip()
+        cache = Path(reported)
+        if not cache.is_absolute() or cache == Path(cache.anchor) or ".." in cache.parts:
+            return None
+        for path in (cache, *cache.parents, cache / "CACHEDIR.TAG"):
+            if path.is_symlink() or getattr(path.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                return None
+        cache = cache.resolve(strict=True)
+        protected = (uv, receipt, Path.home(), Path(os.environ.get("SystemRoot", "")))
+        if not cache.is_dir() or any(path.resolve().is_relative_to(cache) for path in protected):
+            return None
+        with (cache / "CACHEDIR.TAG").open("rb") as marker:
+            if marker.readline(64).strip() != b"Signature: 8a477f597d28d172789f06886806bc55":
+                return None
+        info = cache.stat()
+        identity = json.dumps([str(cache), info.st_dev, info.st_ino])
+        return {"paths": [str(cache)], "token": hashlib.sha256(identity.encode()).hexdigest()}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
 def shared_preview():
-    plan = {}
+    reasons = {
+        "uv": "The uv executable folder has no matching removal record exclusive to OCR CLI.",
+        "python": "The active Python build has no matching removal record exclusive to OCR CLI.",
+        "models": "The installed CLI recorded no removable OCR model files.",
+        "uv_cache": "uv could not identify a usable package cache folder.",
+    }
+    plan = {"reasons": reasons}
+    if cache := uv_cache_preview():
+        plan["uv_cache"] = cache
     check = guards()
     if check is None:
+        for kind in ("uv", "python", "models"):
+            reasons[kind] = "Setup could not locate all the installed OCR tools for the shared-use check."
         return plan
     siblings_safe, tools_safe = check
-    if tools_safe(app) and (items := uv_selections()):
+    tools_clear = tools_safe(app)
+    if not tools_clear:
+        for kind in ("uv", "python"):
+            reasons[kind] = "Other uv tools or OCR apps may still use this component."
+    if tools_clear and (items := uv_selections()):
         plan["uv"] = preview_data(items)
-    if tools_safe(app):
+    if tools_clear:
         try:
             reported = subprocess.run(
                 [str(uv), "python", "dir"], check=True, capture_output=True,
@@ -1254,14 +1300,34 @@ def shared_preview():
         try:
             from huggingface_hub.constants import HF_HUB_CACHE
         except ModuleNotFoundError:
+            reasons["models"] = "This installation cannot inspect the model cache."
             return plan
         cache = Path(HF_HUB_CACHE).absolute()
+        if not any(cache.glob("models--*")):
+            reasons["models"] = "There are no downloaded OCR models in the selected cache."
         if items := preview_cached_models(registry, app, cache):
             plan["models"] = model_data(items)
             plan["cache"] = str(cache)
+    else:
+        reasons["models"] = "Another installed OCR app may use these model files."
     return plan
 
 def cleanup_shared(plan):
+    if "uv_cache" in plan:
+        current_cache = uv_cache_preview()
+        if current_cache is None or current_cache["token"] != plan["uv_cache"]:
+            print("Kept the uv package cache because its folder changed after preview.")
+        else:
+            cache_path = current_cache["paths"][0]
+            try:
+                subprocess.run(
+                    [str(uv), "--offline", "cache", "clean", "--cache-dir", cache_path],
+                    check=True, timeout=600,
+                )
+            except (OSError, subprocess.SubprocessError):
+                print(f"Could not fully clear the uv package cache: {cache_path}")
+            else:
+                print(f"Cleared the uv package cache: {cache_path}")
     check = guards()
     if check is None:
         print("Kept shared components because their locations could not be verified.")
@@ -1496,7 +1562,7 @@ registry.release(app, uninstall=uninstall, cleanup=cleanup if data or selection 
 function Invoke-CliUninstall {
     param(
         [switch]$Preview, [switch]$RemoveRuntime, [switch]$RemoveUv, [switch]$RemoveModels,
-        [switch]$RemovePython, [switch]$AppRemovalConfirmed,
+        [switch]$RemovePython, [switch]$RemoveUvCache, [switch]$AppRemovalConfirmed,
         [scriptblock]$SelectNativeCleanup
     )
     $ToolDir = (& uv tool dir | Out-String).Trim()
@@ -1517,17 +1583,22 @@ function Invoke-CliUninstall {
     Write-Host "CLI environment: $Tool"
     Write-Host "CLI receipt: $Receipt"
     Write-Host "Uninstall keeps shared dependencies by default. Models, settings, and OCR files stay."
-    if ($SelectNativeCleanup -or $Preview -or $RemoveUv -or $RemoveModels -or $RemovePython) {
+    if ($SelectNativeCleanup -or $Preview -or $RemoveUv -or $RemoveModels -or $RemovePython -or $RemoveUvCache) {
         $Plan = Get-WindowsSharedCleanupPreview -Tool $Tool -Receipt $Receipt
     }
+    $RuntimeReasons = @{ runtime = "System runtime changes are disabled for this run." }
     $RuntimePackage = if (($SelectNativeCleanup -or $Preview -or $RemoveRuntime) -and
         $env:PD_OCR_SKIP_VC_RUNTIME -ne "1") {
-        Get-CliRuntimeCleanupPackage -Tool $Tool
+        Get-CliRuntimeCleanupPackage -Tool $Tool -Reasons $RuntimeReasons
     }
     if ($SelectNativeCleanup) {
+        if (-not $Plan) { $Plan = [pscustomobject]@{} }
+        if (-not $Plan.reasons) { $Plan | Add-Member -NotePropertyName reasons -NotePropertyValue ([pscustomobject]@{}) -Force }
+        $Plan.reasons | Add-Member -NotePropertyName runtime -NotePropertyValue $RuntimeReasons.runtime -Force
         $Selection = & $SelectNativeCleanup $Tool $Plan $RuntimePackage
         if (-not ($Selection -is [hashtable]) -or -not $Selection.Confirmed) { return }
         $RemoveUv = [bool]$Selection.RemoveUv
+        $RemoveUvCache = [bool]$Selection.RemoveUvCache
         $RemoveModels = [bool]$Selection.RemoveModels
         $RemovePython = [bool]$Selection.RemovePython
         $RemoveRuntime = [bool]$Selection.RemoveVcRuntime
@@ -1567,6 +1638,14 @@ function Invoke-CliUninstall {
             Write-Host "Keeping managed Python. Setup could not verify sole ownership or other tools still use it."
         }
     }
+    if (($Preview -or $RemoveUvCache) -and $Plan.uv_cache) {
+        Write-Host "uv package cache eligible for optional clearing:"
+        $Plan.uv_cache.paths | ForEach-Object { Write-Host "  $_" }
+        Write-Host "Clearing this cache can make other tools download packages again."
+        if ($RemoveUvCache) { $SharedSelection.uv_cache = $Plan.uv_cache.token }
+    } elseif ($RemoveUvCache) {
+        Write-Host "Keeping the uv package cache. Its location could not be verified."
+    }
     if ($RuntimePackage) {
         Write-Host "Tracked Microsoft Visual C++ Redistributable $($RuntimePackage.Version) ($($RuntimePackage.Architecture))"
         Write-Host "Registered uninstaller: $($RuntimePackage.UninstallPath)"
@@ -1585,6 +1664,11 @@ function Invoke-CliUninstall {
     if ($RuntimePackage -and -not $SelectNativeCleanup -and (Read-Host "Type REMOVE RUNTIME to also remove the Visual C++ runtime") -cne "REMOVE RUNTIME") {
         $RuntimePackage = $null
         Write-Host "Keeping the Visual C++ runtime."
+    }
+    if ($SharedSelection.uv_cache -and -not $SelectNativeCleanup -and
+        (Read-Host "Type CLEAR CACHE to also clear the uv package cache") -cne "CLEAR CACHE") {
+        $SharedSelection.Remove('uv_cache')
+        Write-Host "Keeping the uv package cache."
     }
     $ConfirmedShared = if ($SharedSelection.Count) {
         ConvertTo-Json -InputObject $SharedSelection -Compress
@@ -1640,12 +1724,12 @@ function Write-InstallSummary {
 }
 
 if ($AppRemovalConfirmed -and (-not $Uninstall -or $UninstallPreview -or
-    $RemoveVcRuntime -or $RemoveUv -or $RemoveModels -or $RemovePython)) {
+    $RemoveVcRuntime -or $RemoveUv -or $RemoveUvCache -or $RemoveModels -or $RemovePython)) {
     throw "Setup confirmation applies only to default app removal."
 }
 
 if ($SelectNativeCleanup -and (-not $Uninstall -or $UninstallPreview -or $AppRemovalConfirmed -or
-    $RemoveVcRuntime -or $RemoveUv -or $RemoveModels -or $RemovePython)) {
+    $RemoveVcRuntime -or $RemoveUv -or $RemoveUvCache -or $RemoveModels -or $RemovePython)) {
     throw "Native cleanup selection requires uninstall without terminal cleanup flags."
 }
 
@@ -1653,7 +1737,7 @@ if ($Uninstall -or $UninstallPreview) {
     if (-not (Test-IsWindowsHost)) {
         throw "This PowerShell uninstall entry point requires Windows."
     }
-    Invoke-CliUninstall -Preview:$UninstallPreview -RemoveRuntime:$RemoveVcRuntime -RemoveUv:$RemoveUv -RemoveModels:$RemoveModels -RemovePython:$RemovePython -AppRemovalConfirmed:$AppRemovalConfirmed -SelectNativeCleanup $SelectNativeCleanup
+    Invoke-CliUninstall -Preview:$UninstallPreview -RemoveRuntime:$RemoveVcRuntime -RemoveUv:$RemoveUv -RemoveUvCache:$RemoveUvCache -RemoveModels:$RemoveModels -RemovePython:$RemovePython -AppRemovalConfirmed:$AppRemovalConfirmed -SelectNativeCleanup $SelectNativeCleanup
     return
 }
 
