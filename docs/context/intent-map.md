@@ -28,8 +28,8 @@ Kind: context
 
 ## Deferred work
 
-The open lines live on the [roadmap](../roadmap.md). They are long-s
-normalization and predictor batch-size benchmarking. The batch path reads
+The [roadmap](../roadmap.md) puts `--batch-pages` benchmarking next.
+Long-s and ligature normalization waits for a shared API. The batch path reads
 `page.ocr_rotation_degrees`. Quote and dash cleanup calls
 `pdomain-book-contracts`.
 
@@ -72,7 +72,7 @@ list are not scheduled. Git history keeps the review text.
 
 Governed reports under [`docs/issues/`](../issues/README.md) (GitHub tracker empty):
 
-- [Deferred normalize-output](../issues/2026-07-19-normalize-output-flag-deferred.md) (Later)
+- [Deferred normalize-output](../issues/2026-07-19-normalize-output-flag-deferred.md) (Blocked)
 
 Standing priority order remains in [`docs/roadmap.md`](../roadmap.md).
 

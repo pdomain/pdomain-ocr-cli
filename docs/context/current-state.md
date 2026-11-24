@@ -58,7 +58,8 @@ record provenance. See the [issue cutover decision](../decisions/2026-07-19-gith
 
 ## In-flight work
 
-Long-s and ligature normalization remains open on the [roadmap](../roadmap.md).
+The next item on the [roadmap](../roadmap.md) is benchmarking
+`--batch-pages`. Long-s and ligature normalization waits for a shared API.
 Quote and dash cleanup uses `pdomain-book-contracts`. The batch path reads
 `page.ocr_rotation_degrees` from `pdomain-ops`. The spec-review handoff is
 [retired](../decisions/2026-11-13-spec-followups-handoff-retirement.md). The
@@ -73,6 +74,14 @@ to enforce mode. The Stop check runs `just typecheck` for changes under
 `pdomain_ocr_cli/`.
 
 ## Test state
+
+The reorganized suite collects 958 cases across six subsystem folders.
+Lockfile-only CI passes 922 cases at 100% branch coverage. The 15 real-model
+cases pass offline in a separate run. The other 21 cases require the optional
+model registry and pass with the compatible `pdomain-ops` checkout.
+See the [test suite](../architecture/test-suite.md) for focused commands.
+
+### Earlier CLI validation
 
 The 2026-11-23 CLI standardization passed `just ci` with 940 tests and
 100% configured coverage. That run used the local `pdomain-ops` component

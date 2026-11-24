@@ -18,7 +18,7 @@ Level: I1
 - **Resolution:** Open
 - **Severity:** Low — feature not implemented; blocked on upstream
 - **Affected version:** pdomain-ocr-cli master @ 3a818aa (docs baseline)
-- **Read when:** working on deferred feature (no former GH number) or related Later roadmap work
+- **Read when:** checking the blocked normalization feature and its upstream dependency
 - **Search terms:** deferred feature (no former GH number), 2026-07-19-normalize-output-flag-deferred, feature
 - **Relates to:** [usage future proposal](../usage/cli-usage.md)
 
@@ -34,7 +34,8 @@ map and API. The flag defaults to `none`. Its opt-in spelling remains
 an owner decision. The CLI owns the flag, help, default, and applying the
 transform before writing plain text.
 
-Provenance: deferred feature (no former GH number). Roadmap priority: **Later**.
+Provenance: deferred feature (no former GH number). The roadmap marks it
+blocked until the shared API is ready.
 
 ## Impact
 

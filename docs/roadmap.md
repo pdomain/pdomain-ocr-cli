@@ -92,46 +92,19 @@ Where a feature is a thin pass-through, the library work is tracked in
 
 ## Remaining work
 
-- **Later:** `--normalize-output` for long-s and ligatures, after a shared
-  function exists.
-
-  Do not add a private glyph map.
-
-  Decision D-025 in `pdomain-ocr-labeler-spa` named
-  `pdomain_book_tools.text.normalize` on 2026-05-06. That module has never
-  existed.
-
-  On 2026-09-18 the labeler removed its probe and does not offer the
-  feature.
-
-  Quote and dash cleanup has since landed in `pdomain-book-contracts`.
-
-  That package is the better home for a glyph map, because it does not
-  pull in the imaging stack.
-
-  The mode name is still open. The usage page uses `ascii`. The spec uses
-  `typographic`.
-
-  The review favors `ascii`.
-
-  One glyph may need to become several characters (`ﬁ` to `fi`).
-
-  Unmapped glyphs must pass through.
-
-  JSON output is not in the proposal.
-
-  `pdomain-book-tools` 0.31.0 has neither function.
-
+- **Next:** benchmark `--batch-pages` on representative scans. Compare
+  throughput, peak memory, and OCR output as the number of pages per
+  batch changes. Use the results to decide whether to benchmark upstream
+  detector and recognizer batch sizes separately. Those defaults are
+  `det_bs=2` and `reco_bs=128`.
+- **Blocked:** `--normalize-output` for long-s and ligatures needs a
+  shared glyph map and API. The proposed transform applies to plain text,
+  can expand glyphs, and passes unmapped characters through. The package
+  and mode name remain open. The spec records D-025 and the earlier
+  labeler probe.
   [Issue](issues/2026-07-19-normalize-output-flag-deferred.md),
   [spec](specs/2026-07-21-normalize-output-design.md),
   [plan](plans/2026-07-21-normalize-output.md).
-- **Later:** benchmark predictor-internal batching against `--batch-pages`.
-
-  Decide whether `det_bs` and `reco_bs` overrides belong in
-  `pdomain-book-tools` or as flags here.
-
-  The library defaults are `det_bs=2` and `reco_bs=128`. This CLI does not
-  expose them.
 
 Low findings from the 2026-11-07 spec reviews that were not in the follow-up
 list are not scheduled.
@@ -201,6 +174,8 @@ Current behavior, with evidence, lives in these docs:
 - Rotation-aligned layout and crops, and the word-preservation tests:
   [layout-aware OCR](architecture/layout-aware-ocr.md),
   [test suite](architecture/test-suite.md).
+- The tests are grouped by subsystem. The fast gate runs from the lockfile,
+  and each installer case runs once in CI. [Test suite](architecture/test-suite.md).
 - Installer index and digest checks, image limits, output rollback, the
   pinned default model, update-check diagnostics, dependency bounds, and
   the local release flow:
@@ -210,7 +185,7 @@ Current behavior, with evidence, lives in these docs:
 ## Owner decisions still open
 
 - The `--normalize-output` mode name. The usage page and the review use
-  `ascii`. The spec and plan use `typographic`.
+  `ascii`. The spec and plan use `typographic`. The review favors `ascii`.
 - Whether the glyph map belongs in `pdomain-book-contracts`, as this
   roadmap recommends, or in `pdomain-book-tools`, as D-025 and the spec say.
 - Whether to build the shared installer repository above.
