@@ -5,6 +5,9 @@ payload=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 uv_bin=${UV_UNMANAGED_INSTALL:-${UV_INSTALL_DIR:-${XDG_BIN_HOME:-${XDG_DATA_HOME:+$XDG_DATA_HOME/../bin}}}}
 uv_bin=${uv_bin:-$HOME/.local/bin}
 export PATH="$uv_bin:$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin"
+# The system python3 can be an Apple developer tools installer stub.
+export UV_MANAGED_PYTHON=1
+export UV_PYTHON_SEARCH_PATH=/var/empty
 python_version=${PD_OCR_INSTALL_PYTHON:-3.13}
 settings_dir="${XDG_CONFIG_HOME:-$HOME/.config}/pdomain-ocr"
 preferences="$settings_dir/update.toml"

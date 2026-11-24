@@ -332,7 +332,18 @@ prepare_managed_python() {
     if uv python find --no-project --no-python-downloads -- "$PYTHON_VERSION" >/dev/null 2>&1; then
         return 0
     fi
-    if ! python_log=$(uv --color never python install --no-bin "$PYTHON_VERSION" 2>&1); then
+    if [ "$(uname -s)" = Darwin ] && ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
+        # Skip Apple's install_name_tool placeholder when downloading managed Python.
+        python_uv=$(command -v uv)
+        case "$python_uv" in
+            /*) ;;
+            *) printf '%s\n' 'Setup could not locate uv to install Python.' >&2; return 1 ;;
+        esac
+        if ! python_log=$(PATH=/var/empty "$python_uv" --color never python install --no-bin "$PYTHON_VERSION" 2>&1); then
+            printf '%s\n' "$python_log"
+            return 1
+        fi
+    elif ! python_log=$(uv --color never python install --no-bin "$PYTHON_VERSION" 2>&1); then
         printf '%s\n' "$python_log"
         return 0
     fi
