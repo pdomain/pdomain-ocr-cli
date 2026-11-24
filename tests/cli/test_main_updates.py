@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import threading
+from threading import Thread
+from unittest.mock import Mock
 
 from pdomain_ocr_cli import ocr_to_txt
 
 
-def test_main_update_check_thread_started_when_enabled(
+def test_main_joins_update_check_thread_when_enabled(
     mock_heavy_deps, monkeypatch, run_main, single_image
 ):
     """An opted-in OCR run joins the background update check before exiting."""
@@ -16,18 +17,9 @@ def test_main_update_check_thread_started_when_enabled(
     mock_heavy_deps()
     img, out = single_image
 
-    calls: list[bool] = []
-    fired: list[int] = []
-
-    def fake_starter(disabled):
-        calls.append(disabled)
-        # Return a real (no-op) thread so main()'s `_update_thread.join(...)`
-        # branch actually runs — that's the line we want to cover.
-        thread = threading.Thread(target=lambda: fired.append(1))
-        thread.start()
-        return thread
-
-    monkeypatch.setattr(ocr_to_txt, "_start_update_check_thread", fake_starter)
+    thread = Mock(spec=Thread)
+    start_thread = Mock(return_value=thread)
+    monkeypatch.setattr(ocr_to_txt, "_start_update_check_thread", start_thread)
 
     run_main(
         "--layout-backend",
@@ -37,8 +29,8 @@ def test_main_update_check_thread_started_when_enabled(
         str(img),
     )
 
-    assert calls == [False]
-    assert fired == [1]  # thread ran AND was joined before main returned
+    start_thread.assert_called_once_with(disabled=False)
+    thread.join.assert_called_once_with(timeout=3)
 
 
 def test_main_update_check_thread_disabled_via_flag(
