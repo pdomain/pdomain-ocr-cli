@@ -80,8 +80,9 @@ Microsoft Visual C++ Redistributable (x64) first. If needed, choose
 from **Settings → Apps → Installed apps → OCR CLI**. The removal window
 shows where OCR CLI is installed and enables optional cleanup only when
 setup can verify ownership. You can select eligible models, uv, managed
-Python, or the Microsoft Visual C++ Redistributable. All four choices
-start off. OCR files, settings, and shared dependencies stay on disk.
+Python, the Microsoft Visual C++ Redistributable, or OCR CLI's saved
+update preference. The window explains each choice and shows the eligible
+paths. All choices start off. OCR inputs and outputs stay on disk.
 
 **Windows (PowerShell):**
 

@@ -198,3 +198,52 @@ try {
     Remove-Item -LiteralPath $NativeRoot -Recurse -Force
 }
 Write-Output 'Native runtime preflight contracts passed.'
+
+$Worker = Join-Path $Repo 'installer/windows/setup-worker.ps1'
+$Ast = [Management.Automation.Language.Parser]::ParseFile($Worker, [ref]$Tokens, [ref]$Errors)
+foreach ($Name in @('Get-NativeAppData', 'Get-NativeSettingsRemoval', 'Remove-NativeSettings')) {
+    $Function = $Ast.Find({
+        param($Node)
+        $Node -is [Management.Automation.Language.FunctionDefinitionAst] -and $Node.Name -eq $Name
+    }, $false)
+    if (-not $Function) { throw "Missing settings cleanup contract: $Name" }
+    . ([scriptblock]::Create($Function.Extent.Text))
+}
+$SettingsRoot = Join-Path ([IO.Path]::GetTempPath()) ('ocr-settings-test-' + [Guid]::NewGuid())
+$Settings = Join-Path $SettingsRoot 'pdomain-ocr/update.toml'
+$Sibling = Join-Path $SettingsRoot 'pdomain-ocr/keep.txt'
+$null = New-Item -ItemType Directory -Path (Split-Path -Parent $Settings)
+function Assert-PersistentPath { param($Path, $Description) }
+function Assert-NoReparsePoint { param($Path) if ($SettingsGuard.blocked) { throw 'test reparse point' } }
+$SettingsGuard = @{ blocked = $false }
+$PreviousAppData = $env:APPDATA
+$PreviousProfile = $env:USERPROFILE
+try {
+    $env:APPDATA = $SettingsRoot
+    if ((Get-NativeAppData) -cne $SettingsRoot) { throw 'Setup must record the actual APPDATA override.' }
+    $env:APPDATA = $null
+    $env:USERPROFILE = $SettingsRoot
+    if ((Get-NativeAppData) -cne (Join-Path $SettingsRoot 'AppData/Roaming')) {
+        throw 'Setup must record the profile fallback when APPDATA is unset.'
+    }
+    Set-Content -LiteralPath $Settings -Value 'auto_check = false'
+    Set-Content -LiteralPath $Sibling -Value 'keep'
+    $Preview = Get-NativeSettingsRemoval -AppData $SettingsRoot
+    if (-not $Preview -or $Preview.Path -cne $Settings) { throw 'Preview must name the exact update settings file.' }
+    Set-Content -LiteralPath $Settings -Value 'auto_check = true'
+    if ((Remove-NativeSettings -AppData $SettingsRoot -Expected $Preview) -notmatch '^Kept ' -or
+        -not (Test-Path -LiteralPath $Settings)) { throw 'A changed settings file must stay.' }
+    $SettingsGuard.blocked = $true
+    if (Get-NativeSettingsRemoval -AppData $SettingsRoot) { throw 'Linked settings must be ineligible.' }
+    $SettingsGuard.blocked = $false
+    $Preview = Get-NativeSettingsRemoval -AppData $SettingsRoot
+    if ((Remove-NativeSettings -AppData $SettingsRoot -Expected $Preview) -notmatch '^Removed ' -or
+        (Test-Path -LiteralPath $Settings) -or (Get-Content -LiteralPath $Sibling) -cne 'keep') {
+        throw 'Settings removal must delete only the verified update settings file.'
+    }
+} finally {
+    $env:APPDATA = $PreviousAppData
+    $env:USERPROFILE = $PreviousProfile
+    Remove-Item -LiteralPath $SettingsRoot -Recurse -Force
+}
+Write-Output 'Native settings cleanup contracts passed.'

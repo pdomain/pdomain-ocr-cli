@@ -99,6 +99,13 @@ function Set-OwnedFile {
     }
 }
 
+function Get-NativeAppData {
+    if ($env:APPDATA) { return $env:APPDATA }
+    $ProfilePath = $env:USERPROFILE
+    if (-not $ProfilePath -and $env:HOMEPATH) { $ProfilePath = "$($env:HOMEDRIVE)$($env:HOMEPATH)" }
+    if ($ProfilePath) { Join-Path $ProfilePath 'AppData/Roaming' }
+}
+
 function Register-OcrCli {
     $StagedInstaller = Join-Path $PSScriptRoot 'install.ps1'
     if (Test-Path -LiteralPath $StatePath -PathType Leaf) {
@@ -108,7 +115,7 @@ function Register-OcrCli {
     }
     foreach ($Name in @('UV_TOOL_DIR', 'UV_TOOL_BIN_DIR', 'UV_INSTALL_DIR', 'UV_UNMANAGED_INSTALL',
         'CARGO_DIST_FORCE_INSTALL_DIR', 'CARGO_HOME', 'UV_CACHE_DIR', 'UV_PYTHON_INSTALL_DIR',
-        'HF_HOME', 'PD_SUITE_DATA_DIR', 'XDG_BIN_HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME')) {
+        'HF_HOME', 'PD_SUITE_DATA_DIR', 'XDG_BIN_HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'APPDATA')) {
         $Override = [Environment]::GetEnvironmentVariable($Name, 'Process')
         if ($Override) { Assert-PersistentPath -Path $Override -Description $Name }
     }
@@ -136,10 +143,13 @@ function Register-OcrCli {
         }
     }
 
+    $AppData = Get-NativeAppData
+    if ($AppData) { Assert-PersistentPath -Path $AppData -Description 'OCR CLI settings location' }
     $State = @{
         uv = $Result.Uv
         tool_dir = $Result.ToolDir
         launcher = $Result.Launcher
+        app_data = $AppData
         environment = @{}
     }
     foreach ($Name in @('PD_SUITE_DATA_DIR', 'UV_PYTHON_INSTALL_DIR', 'XDG_CONFIG_HOME', 'HF_HOME')) {
@@ -196,8 +206,37 @@ function Read-SetupState {
     return $State
 }
 
+function Get-NativeSettingsRemoval {
+    param([string]$AppData)
+    if (-not $AppData) { return }
+    try {
+        Assert-PersistentPath -Path $AppData -Description 'Recorded settings location'
+        $Path = Join-Path $AppData 'pdomain-ocr/update.toml'
+        Assert-NoReparsePoint -Path $Path
+        if (Test-Path -LiteralPath $Path -PathType Leaf) {
+            [pscustomobject]@{ Path = $Path; Hash = (Get-FileHash -LiteralPath $Path).Hash }
+        }
+    } catch {
+        # Only a readable, unlinked OCR CLI preferences file is eligible.
+    }
+}
+
+function Remove-NativeSettings {
+    param([string]$AppData, $Expected)
+    $Current = Get-NativeSettingsRemoval -AppData $AppData
+    if (-not $Expected -or -not $Current -or $Current.Path -cne $Expected.Path -or $Current.Hash -cne $Expected.Hash) {
+        return 'Kept OCR CLI settings because the file changed after the preview or could no longer be verified.'
+    }
+    try {
+        Remove-Item -LiteralPath $Current.Path
+        return "Removed OCR CLI settings: $($Current.Path)"
+    } catch {
+        return "Kept OCR CLI settings: $($_.Exception.Message)"
+    }
+}
+
 function Show-NativeUninstall {
-    param([string]$Tool, [string]$Launcher, $Plan, $RuntimePackage)
+    param([string]$Tool, [string]$Launcher, $Plan, $RuntimePackage, $SettingsPreview)
 
     $Choice = @{
         Confirmed = $false
@@ -205,6 +244,7 @@ function Show-NativeUninstall {
         RemoveModels = $false
         RemovePython = $false
         RemoveVcRuntime = $false
+        RemoveSettings = $false
     }
     $Window = [Windows.Forms.Form]::new()
     $Window.Text = 'Uninstall OCR CLI'
@@ -227,16 +267,16 @@ function Show-NativeUninstall {
 
         $Message = [Windows.Forms.Label]::new()
         $Message.AutoSize = $true
-        $Message.Text = "Remove OCR CLI from this account?$([Environment]::NewLine)Settings and OCR files stay. Select any additional items to remove."
+        $Message.Text = "Remove OCR CLI from this account?$([Environment]::NewLine)Optional removal boxes start unchecked. OCR input and output files stay."
         $Layout.Controls.Add($Message, 0, 0)
 
         $Preview = [Windows.Forms.TextBox]::new()
         $Preview.Dock = 'Fill'
         $Preview.Multiline = $true
         $Preview.ReadOnly = $true
-        $Preview.WordWrap = $false
-        $Preview.ScrollBars = 'Both'
-        $Preview.AccessibleName = 'Uninstall paths'
+        $Preview.WordWrap = $true
+        $Preview.ScrollBars = 'Vertical'
+        $Preview.AccessibleName = 'Uninstall details and paths'
         $Layout.Controls.Add($Preview, 0, 1)
         $Lines = [Collections.Generic.List[string]]::new()
         $Lines.Add('OCR CLI environment')
@@ -252,10 +292,26 @@ function Show-NativeUninstall {
         $Layout.Controls.Add($Options, 0, 2)
 
         $Components = @(
-            @{ Name = 'uv'; Label = 'uv executables'; Selection = 'RemoveUv' }
-            @{ Name = 'models'; Label = 'Downloaded OCR model entries'; Selection = 'RemoveModels' }
-            @{ Name = 'python'; Label = 'Managed Python'; Selection = 'RemovePython' }
-            @{ Name = 'runtime'; Label = 'Microsoft Visual C++ Redistributable'; Selection = 'RemoveVcRuntime' }
+            @{
+                Name = 'uv'; Label = 'uv executables'; Selection = 'RemoveUv'
+                Description = 'Removing uv can break other tools or scripts that use it. The uv package cache stays.'
+            }
+            @{
+                Name = 'models'; Label = 'Downloaded OCR model entries'; Selection = 'RemoveModels'
+                Description = 'Removes the listed model cache entries used for text and page layout detection. OCR may download them again. Shared model files stay.'
+            }
+            @{
+                Name = 'python'; Label = 'Managed Python'; Selection = 'RemovePython'
+                Description = 'Removes the listed Python version installed through uv. Other tools or virtual environments that use this exact build can stop working.'
+            }
+            @{
+                Name = 'runtime'; Label = 'Microsoft Visual C++ Redistributable'; Selection = 'RemoveVcRuntime'
+                Description = 'Removes the listed Microsoft libraries. Other Windows apps can stop starting. Windows may ask for administrator permission or a restart.'
+            }
+            @{
+                Name = 'settings'; Label = 'OCR CLI settings'; Selection = 'RemoveSettings'
+                Description = 'Removes the saved automatic update preference. A future install can ask for the preference again. OCR input and output files stay.'
+            }
         )
         $Boxes = @{}
         foreach ($Component in $Components) {
@@ -266,6 +322,8 @@ function Show-NativeUninstall {
                     $Label = "$Label $($RuntimePackage.Version) ($($RuntimePackage.Architecture))"
                     $Paths = @($RuntimePackage.UninstallPath)
                 }
+            } elseif ($Component.Name -eq 'settings') {
+                if ($SettingsPreview) { $Paths = @($SettingsPreview.Path) }
             } elseif ($Plan) {
                 $Entry = $Plan.($Component.Name)
                 if ($Entry -and $Entry.token) { $Paths = @($Entry.paths | Where-Object { $_ }) }
@@ -279,6 +337,11 @@ function Show-NativeUninstall {
             $Boxes[$Component.Selection] = $Box
             $Lines.Add('')
             $Lines.Add($Label)
+            if ($Component.Name -eq 'uv') {
+                $Lines.Add('  uv is a Python package manager.')
+                if ($Box.Enabled) { $Lines.Add('  A pdomain setup installed the listed uv files.') }
+            }
+            $Lines.Add("  $($Component.Description)")
             if ($Box.Enabled) {
                 foreach ($Path in $Paths) { $Lines.Add("  $Path") }
             } else {
@@ -333,6 +396,8 @@ function Remove-RegisteredOcrCli {
     }
     $State = Read-SetupState
     $Tool = Join-Path $State.tool_dir 'pdomain-ocr-cli'
+    $SettingsPreview = Get-NativeSettingsRemoval -AppData $State.app_data
+    $SelectionState = @{ Confirmed = $false; RemoveSettings = $false }
     $CleanupOutcomes = @()
     if ((Test-Path -LiteralPath $Tool) -or (Test-Path -LiteralPath $State.launcher)) {
         if (-not (Test-Path -LiteralPath $State.uv -PathType Leaf)) {
@@ -346,13 +411,13 @@ function Remove-RegisteredOcrCli {
         $env:UV_INSTALL_DIR = Split-Path -Parent $State.uv
         $env:PATH = $env:UV_INSTALL_DIR + ';' + $env:PATH
 
-        $SelectionState = @{ Confirmed = $false }
         $Dialog = (Get-Command Show-NativeUninstall -CommandType Function).ScriptBlock
         $Launcher = $State.launcher
         $Selector = {
             param($PreviewTool, $Plan, $RuntimePackage)
-            $Selection = & $Dialog -Tool $PreviewTool -Launcher $Launcher -Plan $Plan -RuntimePackage $RuntimePackage
+            $Selection = & $Dialog -Tool $PreviewTool -Launcher $Launcher -Plan $Plan -RuntimePackage $RuntimePackage -SettingsPreview $SettingsPreview
             $SelectionState.Confirmed = $Selection.Confirmed
+            $SelectionState.RemoveSettings = $Selection.RemoveSettings
             return $Selection
         }.GetNewClosure()
         $UninstallOutput = @(& $InstallerPath -Uninstall -SelectNativeCleanup $Selector 6>&1)
@@ -367,6 +432,9 @@ function Remove-RegisteredOcrCli {
     }
     if ((Test-Path -LiteralPath $Tool) -or (Test-Path -LiteralPath $State.launcher)) {
         throw 'Windows setup could not verify OCR CLI removal. The uninstall entry was kept.'
+    }
+    if ($SelectionState.RemoveSettings) {
+        $CleanupOutcomes += Remove-NativeSettings -AppData $State.app_data -Expected $SettingsPreview
     }
     $Backup = @{}
     foreach ($Path in @($InstallerPath, $StatePath, $WorkerPath)) {

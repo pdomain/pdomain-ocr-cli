@@ -284,7 +284,9 @@ it keeps update settings, cached models, uv, and Python.
 Cleanup can fail if ownership or eligibility cannot be verified. OCR inputs
 and outputs stay in place. On Windows, open **Settings → Apps → Installed apps → OCR CLI** for a
 native setup installation. The preview enables only cleanup options whose
-ownership setup can verify. Confirm Visual C++ removal separately because
+ownership setup can verify. To clear the saved update preference, select
+**Also remove OCR CLI settings**. The preview shows the exact settings
+file. Confirm Visual C++ removal separately because
 other Windows apps may need it. For a terminal installation, use the
 PowerShell installer's `-UninstallPreview` and `-Uninstall` options. See the
 [uninstall guide](../../README.md#uninstall).
