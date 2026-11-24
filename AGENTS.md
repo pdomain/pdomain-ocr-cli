@@ -31,7 +31,7 @@ reading-order reconstruction, and a user-facing `pdomain-ocr` command.
 | `AI=1 just test-integration` / `AI=1 just test-layout-integration` | real-model OCR suite / its default-layout cases |
 | `AI=1 just lint` / `AI=1 just format` | ruff |
 | `AI=1 just build` | sdist + wheel into `dist/` |
-| `AI=1 just ci` | setup → pre-commit → lint-check → typecheck → coverage → installer-test → build → wheel-smoke → agent-practice-docs strict |
+| `AI=1 just ci` | setup → pre-commit → lint-check → typecheck → coverage (includes installer tests) → build → wheel-smoke → agent-practice-docs strict |
 | `just mac-test [runner]` / `just win-test [runner]` | start the manual macOS or Windows install test on GitHub Actions and follow it; `-watch` and `-logs` variants follow or show a run |
 | `just upgrade-pdomain-book-tools` | deprecated alias for `just update-pdomain-deps` |
 | `just release-{patch,minor,major}` | run the `just ci-slow` preflight, create and push the tag, then build and create the GitHub Release locally |

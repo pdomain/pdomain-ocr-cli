@@ -26,7 +26,7 @@ from pdomain_book_contracts.text.text_normalize import (
 from pdomain_ocr_cli._ocr import _artifacts, _batch_plan
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Iterable, Iterator
 
 
 class _ExtractIllustrationsArgs(Protocol):
@@ -91,15 +91,6 @@ def validate_extract_illustrations(args: _ExtractIllustrationsArgs) -> None:
 # ---------------------------------------------------------------------------
 # Output-path resolution
 # ---------------------------------------------------------------------------
-
-
-def collect_images(
-    inputs: list[str],
-    recursive: bool,
-    *,
-    is_image_file: Callable[[Path], bool],
-) -> list[Path]:
-    return _batch_plan.collect_images(inputs, recursive, is_image_file=is_image_file)
 
 
 def compute_mirror_root(inputs: Iterable[str], output_dir: Path | None) -> Path | None:

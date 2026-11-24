@@ -1,5 +1,7 @@
 """Exercise the CLI prefetch entry point with the shared registry."""
 
+from __future__ import annotations
+
 import os
 import shutil
 import subprocess
@@ -7,6 +9,8 @@ import sys
 from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from unittest.mock import ANY, Mock, call
 
 import huggingface_hub
 import pytest
@@ -14,6 +18,75 @@ from _fakes import hf_args
 from huggingface_hub import constants
 
 from pdomain_ocr_cli._ocr import _hf_models
+
+
+@pytest.fixture
+def model_registry(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, Mock]:
+    """Provide the optional registry API so the CLI contract runs on every lockfile."""
+    entry = Mock(side_effect=lambda *args: args)
+    track = Mock(side_effect=lambda _app, _source, _entries, download: download())
+    registry = ModuleType("pdomain_ops.suite.model_components")
+    monkeypatch.setattr(registry, "ModelCacheEntry", entry, raising=False)
+    monkeypatch.setattr(registry, "track_model_download", track, raising=False)
+    monkeypatch.setitem(sys.modules, registry.__name__, registry)
+    return entry, track
+
+
+@pytest.mark.parametrize("source", ["installer", "runtime"])
+def test_layout_prefetch_passes_pinned_files_to_optional_registry(
+    source: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    model_registry: tuple[Mock, Mock],
+) -> None:
+    entry, track = model_registry
+    repo, revision = "pdomain/layout", "a" * 40
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
+    monkeypatch.delenv("PDOMAIN_OCR_MODEL_SOURCE", raising=False)
+    if source == "installer":
+        monkeypatch.setenv("PDOMAIN_OCR_MODEL_SOURCE", source)
+    download = Mock(return_value=object())
+    monkeypatch.setattr(_hf_models._HF, "prefetch_layout_files", download)
+
+    assert _hf_models.prefetch_layout_files(repo, revision) is download.return_value
+
+    entries = tuple((tmp_path, repo, revision, file) for file in _hf_models.LAYOUT_MODEL_FILES)
+    assert entry.call_args_list == [call(*args) for args in entries]
+    track.assert_called_once_with("pdomain-ocr-cli", source, entries, ANY)
+    download.assert_called_once_with(repo, revision)
+
+
+def test_layout_prefetch_preserves_sources_registry_cannot_track(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_registry: tuple[Mock, Mock]
+) -> None:
+    entry, track = model_registry
+    repo, revision = "/custom/config", "b" * 40
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
+    entry.side_effect = ValueError("untrackable path")
+    download = Mock(return_value=object())
+    monkeypatch.setattr(_hf_models._HF, "prefetch_layout_files", download)
+
+    assert _hf_models.prefetch_layout_files(repo, revision) is download.return_value
+
+    entry.assert_called_once_with(tmp_path, repo, revision, _hf_models.LAYOUT_MODEL_FILES[0])
+    track.assert_not_called()
+    download.assert_called_once_with(repo, revision)
+
+
+def test_optional_registry_requires_a_model_cache_path(
+    monkeypatch: pytest.MonkeyPatch, model_registry: tuple[Mock, Mock]
+) -> None:
+    entry, track = model_registry
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", None)
+    download = Mock()
+    monkeypatch.setattr(_hf_models._HF, "prefetch_layout_files", download)
+
+    with pytest.raises(TypeError, match="model cache path"):
+        _ = _hf_models.prefetch_layout_files("pdomain/layout", "c" * 40)
+
+    entry.assert_not_called()
+    track.assert_not_called()
+    download.assert_not_called()
 
 
 @pytest.mark.parametrize("stage", ["OCR", "layout"])
@@ -78,7 +151,7 @@ def test_prefetch_only_falls_back_for_older_ops(
     def download(**_kwargs: object) -> tuple[Path, Path]:
         return Path("det"), Path("rec")
 
-    monkeypatch.setattr(_hf_models.importlib, "import_module", load)
+    monkeypatch.setattr(_hf_models, "importlib", SimpleNamespace(import_module=load))
     monkeypatch.setattr(_hf_models, "_resolve_ocr_models_kwargs", download)
     if missing == "filelock":
         with pytest.raises(ModuleNotFoundError):

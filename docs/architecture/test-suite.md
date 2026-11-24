@@ -65,6 +65,10 @@ coverage pragmas, and functions whose names match the configured `_load_*`,
 `_pick_device`, or `_run_doctr_batch` patterns. The percentage measures code
 coverage. Use the real-model tests for inference checks.
 
+CLI model-registry contract tests supply the optional registry API as a test
+double. Tests that exercise the registry itself run when the installed
+dependency provides it. The coverage gate runs from the locked dependencies.
+
 ## PowerShell and installer coverage
 
 PowerShell is a required test dependency. `scripts/ensure-pwsh.sh` provisions

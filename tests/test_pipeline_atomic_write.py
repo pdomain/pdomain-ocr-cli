@@ -1,4 +1,4 @@
-"""Atomic write and text normalization tests for pdomain_ocr_cli._ocr._pipeline helpers."""
+"""Atomic write tests for the OCR pipeline."""
 
 from __future__ import annotations
 
@@ -6,55 +6,7 @@ import os
 
 import pytest
 
-from pdomain_ocr_cli._ocr._pipeline import (
-    apply_text_normalizations,
-    atomic_write_bytes,
-    atomic_write_text,
-)
-
-# ---------------------------------------------------------------------------
-# apply_text_normalizations
-# ---------------------------------------------------------------------------
-
-
-def test_apply_text_normalizations_default_passthrough():
-    src = "“hello” world—done"
-    assert (
-        apply_text_normalizations(src, straight_quotes=False, em_dash_to_double_hyphen=False) == src
-    )
-
-
-def test_apply_text_normalizations_straight_quotes_only():
-    out = apply_text_normalizations(
-        "“hi”—there", straight_quotes=True, em_dash_to_double_hyphen=False
-    )
-    assert out == '"hi"—there'
-
-
-def test_apply_text_normalizations_em_dash_only():
-    out = apply_text_normalizations(
-        "“hi”—there", straight_quotes=False, em_dash_to_double_hyphen=True
-    )
-    assert out == "“hi”--there"
-
-
-def test_apply_text_normalizations_both():
-    out = apply_text_normalizations(
-        "“hi”—there", straight_quotes=True, em_dash_to_double_hyphen=True
-    )
-    assert out == '"hi"--there'
-
-
-@pytest.mark.parametrize("falsy", [None, ""])
-def test_apply_text_normalizations_none_or_empty_returns_empty(falsy):
-    assert (
-        apply_text_normalizations(falsy, straight_quotes=True, em_dash_to_double_hyphen=True) == ""
-    )
-
-
-# ---------------------------------------------------------------------------
-# atomic_write_text / atomic_write_bytes
-# ---------------------------------------------------------------------------
+from pdomain_ocr_cli._ocr._pipeline import atomic_write_bytes, atomic_write_text
 
 
 def test_atomic_write_text_basic_roundtrip(tmp_path):

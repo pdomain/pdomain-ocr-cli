@@ -41,16 +41,16 @@ def test_straight_quotes_maps_curly_doubles(src: str) -> None:
     )
 
 
-def test_straight_quotes_in_a_sentence() -> None:
-    src = "\u201cHello,\u201d she said, \u201cit\u2019s fine.\u201d"
+def test_straight_quotes_leave_em_dash() -> None:
+    src = "\u201cHello,\u201d she said\u2014\u201cit\u2019s fine.\u201d"
     assert (
         apply_text_normalizations(src, straight_quotes=True, em_dash_to_double_hyphen=False)
-        == '"Hello," she said, "it\'s fine."'
+        == '"Hello," she said\u2014"it\'s fine."'
     )
 
 
 def test_flags_off_leave_curly_quotes_and_em_dash() -> None:
-    src = "plain ASCII \"quotes\" and 'apostrophes' \u2014 unchanged"
+    src = "\u201cHello\u201d world\u2014done"
     assert (
         apply_text_normalizations(src, straight_quotes=False, em_dash_to_double_hyphen=False) == src
     )
@@ -66,9 +66,9 @@ def test_straight_quotes_leave_ascii_and_en_dash() -> None:
 def test_em_dash_becomes_double_hyphen() -> None:
     assert (
         apply_text_normalizations(
-            "foo\u2014bar", straight_quotes=False, em_dash_to_double_hyphen=True
+            "foo\u2014\u201cbar\u201d", straight_quotes=False, em_dash_to_double_hyphen=True
         )
-        == "foo--bar"
+        == "foo--\u201cbar\u201d"
     )
     assert (
         apply_text_normalizations(
