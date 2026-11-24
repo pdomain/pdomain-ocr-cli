@@ -22,7 +22,7 @@ reading-order reconstruction, and a user-facing `pdomain-ocr` command.
 | `just local-check` | print local-dev mode + per-sibling resolution |
 | `just local-upgrade-deps` | upgrade deps then restore editable siblings (local-mode only) |
 | `just local-install` / `just local-uninstall` | install the CLI as a uv tool with editable `pdomain-book-tools`, or uninstall it |
-| `just local-run` | broken: `scripts/local-run.sh` calls `just run`, which the justfile lacks |
+| `just -- local-run page.png --save-json` | run this checkout's CLI with the shared local-dev environment |
 | `just local-test` | run fast test suite against editable local-dev siblings (local-mode only) |
 | `just local-test-slow` | run full test suite incl. slow integration tests against editable local-dev siblings (local-mode only) |
 | `just update-pdomain-deps` | bump `>=` pins of pd-* sibling deps to `pdomain-index-pip` latest; leaves diff for review |
@@ -42,8 +42,7 @@ On failure, it prints a `FAIL:` line and filtered failure sections. Omit
 `AI=1` to see the full output directly.
 
 Legacy recipes `dev-local`, `install-local`, `uninstall-local`,
-`check-local-editable`, and `upgrade-deps-local` are deprecation aliases.
-`run-local` calls the same broken recipe as `local-run`.
+`check-local-editable`, `upgrade-deps-local`, and `run-local` are deprecated aliases.
 
 Full recipe list: `just --list`. Full dev setup: [`DEVELOPMENT.md`](DEVELOPMENT.md).
 

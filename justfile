@@ -6,7 +6,7 @@ set positional-arguments
 _ai +args:
     #!/usr/bin/env bash
     set -euo pipefail
-    if env AI= just --quiet "$@" > .ci-ai.log 2>&1; then
+    if env AI= just --quiet -- "$@" > .ci-ai.log 2>&1; then
         printf 'PASS: %s\n' "$*"
     else
         result=$?
@@ -398,11 +398,11 @@ local-uninstall:
     if [[ -n "${AI:-}" ]]; then exec just --quiet _ai local-uninstall; fi
     ./scripts/local-uninstall.sh
 
-local-run:
+local-run *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ -n "${AI:-}" ]]; then exec just --quiet _ai local-run; fi
-    ./scripts/local-run.sh
+    if [[ -n "${AI:-}" ]]; then exec just --quiet -- _ai local-run "$@"; fi
+    exec ./scripts/local-run.sh "$@"
 
 local-test:
     #!/usr/bin/env bash
@@ -451,12 +451,12 @@ upgrade-deps-local:
     echo "warning: 'upgrade-deps-local' is deprecated; use 'local-upgrade-deps'"
     just --quiet local-upgrade-deps
 
-run-local:
+run-local *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ -n "${AI:-}" ]]; then exec just --quiet _ai run-local; fi
-    echo "warning: 'run-local' is deprecated; use 'local-run'"
-    just --quiet local-run
+    if [[ -n "${AI:-}" ]]; then exec just --quiet -- _ai run-local "$@"; fi
+    echo "warning: 'run-local' is deprecated; use 'local-run'" >&2
+    exec just --quiet -- local-run "$@"
 
 lint-check:
     #!/usr/bin/env bash

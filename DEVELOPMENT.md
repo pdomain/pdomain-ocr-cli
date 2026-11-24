@@ -132,15 +132,16 @@ the editable project dependencies.
 | `local-upgrade-deps` | Upgrade dependencies, then restore editable siblings. |
 | `local-install` | Install `pdomain-ocr` as a `uv tool` with editable `pdomain-book-tools`; direct `pdomain-ops` resolves from the registry. |
 | `local-uninstall` | Remove the `uv tool` install. |
-| `local-run` | Broken today: `scripts/local-run.sh` runs `just run`, which the justfile does not define. Use `UV_NO_SYNC=1 uv run pdomain-ocr …` instead. |
+| `local-run` | Run this checkout's CLI with the shared local-dev environment. |
 | `local-test` | Run the fast suite against editable siblings. |
 | `local-test-slow` | Run the full suite, including slow integration tests, against editable siblings. |
 
-Run commands that need the editable dependencies from the canonical checkout.
-That is where `local-dev` installs them.
+Run `just local-dev` to prepare the shared environment in the canonical
+checkout. Then run `local-run` from that checkout or from a linked worktree.
+Put `--` before the recipe name so Just forwards CLI options.
 
 ```sh
-UV_NO_SYNC=1 uv run pdomain-ocr page.png --layout-debug
+just -- local-run page.png --layout-debug
 just local-check
 ```
 
