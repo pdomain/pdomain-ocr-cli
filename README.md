@@ -71,6 +71,13 @@ when a GPU is (or isn't) worth it.
 curl -sSL https://raw.githubusercontent.com/pdomain/pdomain-ocr-cli/master/install.sh | sh
 ```
 
+**Windows (setup app):**
+
+When a release includes `OCR-CLI-Setup.exe`, open it and choose **Install**.
+Open a new terminal and run `pdomain-ocr --help`. Remove this installation
+from **Settings → Apps → Installed apps → OCR CLI**. OCR files, settings,
+and shared dependencies stay on disk.
+
 **Windows (PowerShell):**
 
 Run this in Windows PowerShell. It works under the default `Restricted`

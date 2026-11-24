@@ -92,6 +92,18 @@ Where a feature is a thin pass-through, the library work is tracked in
 
 ## Remaining work
 
+- **Planned.** Verify CLI installation, file and folder OCR, and compute
+  detection on hosted macOS. Capture the CLI installer and OCR Simple GUI
+  windows. [Implementation plan](plans/2026-11-24-macos-verifier.md).
+- **Planned.** Verify missing macOS installer and uninstaller routes
+  independently of the product smoke tests.
+  [macOS route plan](plans/2026-11-24-macos-install-routes.md).
+- **Planned.** Run product smoke tests and dedicated install and removal
+  checks for both tools on local Windows and Linux.
+  [Windows plan](plans/2026-11-24-windows-verifier.md) ·
+  [Linux plan](plans/2026-11-24-linux-verifier.md).
+- **Planned.** Verify and package the native Windows CLI setup executable.
+  [Windows CLI setup plan](plans/2026-11-24-windows-cli-setup.md).
 - **Next:** benchmark `--batch-pages` on representative scans. Compare
   throughput, peak memory, and OCR output as the number of pages per
   batch changes. Use the results to decide whether to benchmark upstream

@@ -1,0 +1,52 @@
+---
+kind: plan
+status: draft
+owner: CT
+created: 2026-11-24
+last_verified: 2026-11-24
+---
+
+# Windows CLI Setup Executable Plan
+
+## Goal
+
+Give Windows users an x64 setup executable for OCR CLI and an uninstall
+entry in Windows Installed apps. Keep the terminal installer available.
+
+## Architecture
+
+A small .NET Framework WinForms executable embeds the setup worker, the
+existing PowerShell installer, and a release tag. The worker calls the
+existing installer and registers a per-user removal entry after it gets the
+exact uv executable, tool directory, and launcher. The removal entry uses
+retained PowerShell files, so users can delete the downloaded setup EXE.
+
+## Tech Stack
+
+C#, WinForms, Windows PowerShell 5.1, uv, and the user registry.
+
+## Global Constraints
+
+- Install for the current user. Reuse the existing Visual C++ runtime
+  prompt and verified wheel download. Keep OCR data and shared dependencies
+  by default.
+- Use the existing CLI command installer on Linux.
+- Build and test a local unsigned candidate before adding signing or release
+  automation. Test the native flow on a disposable standard-user Windows VM.
+
+### Build and verify
+
+- [ ] Build `OCR-CLI-Setup.exe` from a selected stable release tag. Verify
+  the embedded installer targets that tag even when a newer release exists.
+- [ ] Drive the setup window, verify a new terminal finds the launcher,
+  and run the one-image OCR fixture.
+- [ ] Delete the downloaded EXE. Open the Windows Installed apps entry,
+  cancel once, then confirm. Check that the launcher, uv tool environment,
+  and owned registration disappear while input, output, and shared files
+  remain.
+- [ ] Verify setup reports cancellation for a refused Visual C++ prompt.
+  Check whether the existing installer left a partial uv environment and
+  record its cleanup. Verify that setup reports a pending restart separately
+  from a ready runtime.
+- [ ] Keep build output, native screenshots, and local test results with the
+  [Windows verification plan](2026-11-24-windows-verifier.md).

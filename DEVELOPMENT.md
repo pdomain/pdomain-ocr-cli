@@ -111,6 +111,20 @@ Both coverage floors default to 100. `PYTHON_VERSIONS` defaults to
 | `upgrade-pdomain-book-tools` | Deprecated alias for `update-pdomain-deps`. |
 | `release-{patch,minor,major}` | Run release preflight, tag, push `master` and the tag, then build the artifacts and create the GitHub Release. |
 
+Build the Windows CLI setup app from the repository root in Windows
+PowerShell. Select a published stable tag whose release has an OCR CLI wheel.
+
+```powershell
+.\installer\windows\build.ps1 v0.10.0
+```
+
+The executable goes to `dist/windows-setup/OCR-CLI-Setup.exe`. It targets
+the tag passed at build time. The build produces an unsigned candidate.
+Run `pwsh -NoProfile -File tests/installers/windows_setup_test.ps1` to check
+the release selection contract. Use the
+[Windows CLI setup plan](docs/plans/2026-11-24-windows-cli-setup.md) for
+native install and removal acceptance.
+
 Run `just mac-test` or `just win-test` to dispatch the manual GitHub Actions
 install test for the latest published release. The corresponding
 `-watch` and `-logs` recipes follow a run or show its failed steps.

@@ -22,7 +22,10 @@ param(
     [switch]$RemoveVcRuntime,
     [switch]$RemoveUv,
     [switch]$RemoveModels,
-    [switch]$RemovePython
+    [switch]$RemovePython,
+    [string]$ReleaseTag,
+    [switch]$PassThruSetup,
+    [switch]$AppRemovalConfirmed
 )
 
 $ErrorActionPreference = "Stop"
@@ -30,6 +33,16 @@ $ErrorActionPreference = "Stop"
 # Windows PowerShell 5.1 can default to TLS versions GitHub refuses. -bor keeps
 # whatever else the session already allows.
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+function Get-OcrReleaseUrl {
+    param([string]$Repo, [string]$ReleaseTag)
+    $Base = "https://api.github.com/repos/$Repo/releases"
+    if (-not $ReleaseTag) { return "$Base/latest" }
+    if ($ReleaseTag -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+\z') {
+        throw "Invalid stable release tag: $ReleaseTag"
+    }
+    return "$Base/tags/$ReleaseTag"
+}
 
 function Get-CudaVersion {
     if ($env:CUDA_VERSION) {
@@ -1334,7 +1347,7 @@ registry.release(app, uninstall=uninstall, cleanup=cleanup if data or selection 
 function Invoke-CliUninstall {
     param(
         [switch]$Preview, [switch]$RemoveRuntime, [switch]$RemoveUv, [switch]$RemoveModels,
-        [switch]$RemovePython
+        [switch]$RemovePython, [switch]$AppRemovalConfirmed
     )
     $ToolDir = (& uv tool dir | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $ToolDir -or -not [IO.Path]::IsPathRooted($ToolDir)) {
@@ -1400,7 +1413,7 @@ function Invoke-CliUninstall {
     if ($Preview) {
         return
     }
-    if ((Read-Host "Type REMOVE to uninstall OCR CLI") -cne "REMOVE") {
+    if (-not $AppRemovalConfirmed -and (Read-Host "Type REMOVE to uninstall OCR CLI") -cne "REMOVE") {
         Write-Host "Uninstall canceled."
         return
     }
@@ -1461,11 +1474,16 @@ function Write-InstallSummary {
     Write-Host "  uv tool update-shell"
 }
 
+if ($AppRemovalConfirmed -and (-not $Uninstall -or $UninstallPreview -or
+    $RemoveVcRuntime -or $RemoveUv -or $RemoveModels -or $RemovePython)) {
+    throw "Setup confirmation applies only to default app removal."
+}
+
 if ($Uninstall -or $UninstallPreview) {
     if (-not (Test-IsWindowsHost)) {
         throw "This PowerShell uninstall entry point requires Windows."
     }
-    Invoke-CliUninstall -Preview:$UninstallPreview -RemoveRuntime:$RemoveVcRuntime -RemoveUv:$RemoveUv -RemoveModels:$RemoveModels -RemovePython:$RemovePython
+    Invoke-CliUninstall -Preview:$UninstallPreview -RemoveRuntime:$RemoveVcRuntime -RemoveUv:$RemoveUv -RemoveModels:$RemoveModels -RemovePython:$RemovePython -AppRemovalConfirmed:$AppRemovalConfirmed
     return
 }
 
@@ -1497,7 +1515,12 @@ if ($HelperPath -and (Test-Path $HelperPath)) {
     . $HelperPath
 }
 
+if ($PassThruSetup -and -not (Test-IsWindowsHost)) {
+    throw "The native setup result requires Windows."
+}
 $Repo = "pdomain/pdomain-ocr-cli"
+$RequestedReleaseTag = $ReleaseTag
+$ReleaseUrl = Get-OcrReleaseUrl -Repo $Repo -ReleaseTag $RequestedReleaseTag
 $PdIndexUrl = "https://pdomain.github.io/pdomain-index-pip/simple/"
 $PythonVersion = if ($env:PD_OCR_INSTALL_PYTHON) { $env:PD_OCR_INSTALL_PYTHON } else { "3.13" }
 $AutoUpdatePreference = if ($AutoUpdateCheck -or $env:PD_OCR_INSTALL_AUTO_UPDATE_CHECK -ceq "1") {
@@ -1542,11 +1565,10 @@ if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
     Write-GpuSetupHint
 }
 
-$ReleaseUrl = "https://api.github.com/repos/$Repo/releases/latest"
-Write-Host "Resolving latest release via GitHub API..."
+Write-Host "Resolving release via GitHub API..."
 $Release = Invoke-RestMethod -Uri $ReleaseUrl
 $ReleaseTag = $Release.tag_name
-$ExpectedReleaseTag = $env:PDOMAIN_OCR_EXPECTED_RELEASE_TAG
+$ExpectedReleaseTag = if ($RequestedReleaseTag) { $RequestedReleaseTag } else { $env:PDOMAIN_OCR_EXPECTED_RELEASE_TAG }
 if ($ExpectedReleaseTag -and $ReleaseTag -cne $ExpectedReleaseTag) {
     $FoundReleaseTag = if ($ReleaseTag) { $ReleaseTag } else { "<unknown>" }
     throw "Expected release $ExpectedReleaseTag but found $FoundReleaseTag. Check for updates again."
@@ -1689,7 +1711,9 @@ if ($RestartRequired) {
         Write-Warning "After restarting Windows, download the DocTR OCR and page layout model files with: pdomain-ocr download-models"
     }
     if ($AutoUpdatePreference) {
-        throw "pdomain-ocr was installed. After restarting Windows, run: pdomain-ocr update --auto-check $AutoUpdatePreference"
+        $UpdateAfterRestart = "After restarting Windows, run: pdomain-ocr update --auto-check $AutoUpdatePreference"
+        if (-not $PassThruSetup) { throw "pdomain-ocr was installed. $UpdateAfterRestart" }
+        Write-Warning $UpdateAfterRestart
     }
 } elseif ($AutoUpdatePreference) {
     $Launcher = Get-InstalledLauncher
@@ -1708,3 +1732,24 @@ if (-not $RestartRequired -and -not $SkipModels) {
 }
 
 Write-InstallSummary -RestartRequired $RestartRequired
+
+if ($PassThruSetup) {
+    $Launcher = Get-InstalledLauncher
+    if (-not (Test-Path -LiteralPath $Launcher -PathType Leaf)) {
+        throw "Windows setup could not find the installed launcher: $Launcher"
+    }
+    $ToolDir = (& uv tool dir | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not [IO.Path]::IsPathRooted($ToolDir)) {
+        throw "Windows setup could not identify the installed uv tool directory."
+    }
+    if (-not ($env:UV_NO_MODIFY_PATH -or $env:UV_UNMANAGED_INSTALL)) {
+        Add-WindowsUserPath -Directory (Split-Path -Parent $Launcher)
+    }
+    [pscustomobject]@{
+        Launcher = $Launcher
+        ToolDir = $ToolDir
+        Uv = (Get-Command uv -CommandType Application -ErrorAction Stop | Select-Object -First 1).Path
+        RestartRequired = $RestartRequired
+        ReleaseTag = $ReleaseTag
+    }
+}
