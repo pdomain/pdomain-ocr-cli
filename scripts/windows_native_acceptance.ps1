@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$InstallerPath,
-    [Parameter(Mandatory = $true)][string]$OutDir
+    [Parameter(Mandatory = $true)][string]$OutDir,
+    [switch]$RemoveOwnedTooling
 )
 
 $ErrorActionPreference = 'Stop'
@@ -132,6 +133,51 @@ function Save-InstallerLog([Diagnostics.Process]$Process) {
     } catch {
         Write-ProgressLog "Installer log could not be read: $($_.Exception.Message)"
     }
+}
+
+function Confirm-TestOwnedPath([string]$Path) {
+    $Item = Get-Item -LiteralPath $Path
+    $Boundary = [IO.Path]::GetFullPath($Run).TrimEnd('\') + '\'
+    if (-not $Item.FullName.StartsWith($Boundary, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Optional cleanup path is outside test scratch: $Path"
+    }
+    while ($Item.FullName -ine $Run) {
+        if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Optional cleanup path is redirected: $($Item.FullName)"
+        }
+        $Item = Get-Item -LiteralPath (Split-Path -Parent $Item.FullName)
+    }
+    if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw 'The test scratch root is redirected.'
+    }
+}
+
+function Wait-OptInCompletion([Diagnostics.Process]$Process) {
+    $Deadline = [DateTime]::UtcNow.AddSeconds(180)
+    do {
+        $Process.Refresh()
+        if ($Process.HasExited) { throw "Uninstaller exited before optional cleanup completed: $($Process.ExitCode)." }
+        if ($Process.MainWindowHandle -ne [IntPtr]::Zero) {
+            try {
+                $Window = $Automation::FromHandle($Process.MainWindowHandle)
+                $Elements = $Window.FindAll($Descendants, [Windows.Automation.Condition]::TrueCondition)
+                foreach ($Element in $Elements) {
+                    $Label = $Element.Current.Name
+                    if (-not $Label) { continue }
+                    if ($Label.StartsWith('OCR CLI was removed.', [StringComparison]::Ordinal)) { return $Label }
+                    if ($Label.StartsWith('Registry-aware OCR CLI removal did not finish', [StringComparison]::Ordinal)) {
+                        $Label | Set-Content -LiteralPath (Join-Path $OutDir 'cleanup-error-dialog.txt') -Encoding UTF8
+                        Save-Screenshot '10-uninstall-error'
+                        Click-NativeElement (Wait-NativeElement $Process 'OK')
+                        Wait-NativeExit $Process 1
+                        throw 'Optional cleanup failed. See cleanup-error-dialog.txt.'
+                    }
+                }
+            } catch [Windows.Automation.ElementNotAvailableException] {}
+        }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $Deadline)
+    throw 'Optional cleanup did not report completion.'
 }
 
 function Start-RegisteredUninstall {
@@ -326,13 +372,32 @@ try {
     $Results.installed_apps_registration = $true
     $Receipt = Get-Content -LiteralPath (Join-Path $ProgramsRoot 'install.json') -Raw | ConvertFrom-Json
     $ToolPython = Join-Path $Tool 'Scripts\python.exe'
-    $BasePython = (& $ToolPython -I -c 'import sys; print(sys._base_executable)' | Out-String).Trim()
+    $BasePython = (& $ToolPython -I -c 'from pathlib import Path; import sys; print(Path(sys._base_executable).resolve())' | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not [IO.Path]::IsPathRooted($BasePython)) {
         throw 'The installed tool did not report an absolute base Python path.'
     }
     $RetainedRuntimes = @{}
-    foreach ($Runtime in @($Receipt.uv, $BasePython)) {
-        $RetainedRuntimes[$Runtime] = (Get-FileHash -LiteralPath $Runtime).Hash
+    $ExpectedRemovals = @()
+    if ($RemoveOwnedTooling) {
+        $ManagedRoot = [IO.Path]::GetFullPath($env:UV_PYTHON_INSTALL_DIR).TrimEnd('\') + '\'
+        if ($Receipt.uv -ine (Join-Path $Bin 'uv.exe') -or
+            -not $BasePython.StartsWith($ManagedRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Optional removal requires uv and managed Python installed inside this test case.'
+        }
+        $PythonBuild = $BasePython.Substring($ManagedRoot.Length).Split('\')[0]
+        if ($PythonBuild -cnotmatch '\Acpython-[0-9]+\.[0-9]+\.[0-9]+-windows-[a-z0-9_]+-[a-z0-9_]+\z') {
+            throw 'The test receipt did not identify an exact managed Python build.'
+        }
+        $ExpectedRemovals = @(Join-Path $ManagedRoot $PythonBuild)
+        $ExpectedRemovals += @('uv.exe', 'uvx.exe', 'uvw.exe' | ForEach-Object { Join-Path $Bin $_ } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+        Confirm-TestOwnedPath $BasePython
+        foreach ($Runtime in $ExpectedRemovals) { Confirm-TestOwnedPath $Runtime }
+        $Results.test_owned_tooling = $ExpectedRemovals
+    } else {
+        foreach ($Runtime in @($Receipt.uv, $BasePython)) {
+            $RetainedRuntimes[$Runtime] = (Get-FileHash -LiteralPath $Runtime).Hash
+        }
     }
     if ((Test-Path -LiteralPath $env:HF_HUB_CACHE) -and
         (Get-ChildItem -LiteralPath $env:HF_HUB_CACHE -Directory -Filter 'models--*' | Select-Object -First 1)) {
@@ -357,10 +422,21 @@ try {
     $Results.uninstall_cancel_preserved_install = $true
 
     $NativeProcess = Start-RegisteredUninstall
+    if ($RemoveOwnedTooling) {
+        $null = Wait-NativeElement $NativeProcess 'Also remove Microsoft Visual C++ Redistributable' -Disabled
+        Click-NativeElement (Wait-NativeElement $NativeProcess 'Also remove uv executables')
+        Click-NativeElement (Wait-NativeElement $NativeProcess 'Also remove Managed Python')
+        Start-Sleep -Milliseconds 150
+    }
     $Approve = Wait-NativeElement $NativeProcess 'OK'
     Save-Screenshot '09-uninstall-confirmation'
     Click-NativeElement $Approve
-    $null = Wait-NativeElement $NativeProcess 'OCR CLI was removed.' 120
+    if ($RemoveOwnedTooling) {
+        $Outcome = Wait-OptInCompletion $NativeProcess
+        $Outcome | Set-Content -LiteralPath (Join-Path $OutDir 'optional-results.txt') -Encoding UTF8
+    } else {
+        $null = Wait-NativeElement $NativeProcess 'OCR CLI was removed.' 120
+    }
     Save-Screenshot '10-uninstall-complete'
     Click-NativeElement (Wait-NativeElement $NativeProcess 'OK')
     Wait-NativeExit $NativeProcess 0
@@ -374,14 +450,21 @@ try {
     if (-not (Test-Path -LiteralPath $SavedPreference -PathType Leaf)) {
         throw 'Setup did not write the preference in the isolated Windows configuration, or uninstall removed it.'
     }
-    foreach ($Runtime in $RetainedRuntimes.Keys) {
-        if (-not (Test-Path -LiteralPath $Runtime -PathType Leaf) -or
-            (Get-FileHash -LiteralPath $Runtime).Hash -cne $RetainedRuntimes[$Runtime]) {
-            throw 'Default removal did not preserve uv and base Python.'
+    if ($RemoveOwnedTooling) {
+        foreach ($Runtime in $ExpectedRemovals) {
+            if (Test-Path -LiteralPath $Runtime) { throw "Selected test-owned tooling was retained: $Runtime" }
         }
+        $Results.opt_in_uv_and_python_removed = $true
+    } else {
+        foreach ($Runtime in $RetainedRuntimes.Keys) {
+            if (-not (Test-Path -LiteralPath $Runtime -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $Runtime).Hash -cne $RetainedRuntimes[$Runtime]) {
+                throw 'Default removal did not preserve uv and base Python.'
+            }
+        }
+        $Results.default_uninstall = $true
+        $Results.uv_and_python_retained = $true
     }
-    $Results.default_uninstall = $true
-    $Results.uv_and_python_retained = $true
     $Results.isolated_settings_retained = $true
     $Results.passed = $true
 } catch {

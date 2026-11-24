@@ -1388,6 +1388,11 @@ for module in (
 ):
     path = Path(module.__file__)
     shutil.copy2(path, sources / path.name)
+# The Windows sibling guard imports this helper only when it encounters the
+# CLI's leftover lock. Older suite versions used an inline check instead.
+lock_helper = Path(component_siblings.__file__).with_name("_windows_cli_lock.py")
+if lock_helper.is_file():
+    shutil.copy2(lock_helper, sources / lock_helper.name)
 for dependency in (filelock, platformdirs):
     path = Path(dependency.__file__).parent
     shutil.copytree(path, destination / path.name, ignore=shutil.ignore_patterns("__pycache__"))
@@ -1467,10 +1472,18 @@ registry.release(app, uninstall=uninstall, cleanup=cleanup if data or selection 
             $RuntimeShell = "-"
         }
         $Code = (Get-WindowsSharedCleanupCode) + [Environment]::NewLine + $Remove
-        $Code | & $Base -I - $Scratch $UvPath $Receipt $RuntimeShell (Get-WindowsUvDestination) |
-            ForEach-Object { Write-Host $_ }
-        if ($LASTEXITCODE -ne 0) {
-            throw "Registry-aware OCR CLI removal did not finish. Review the output before retrying."
+        $PreviousPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            $RemovalOutput = @($Code | & $Base -I - $Scratch $UvPath $Receipt $RuntimeShell (Get-WindowsUvDestination) 2>&1)
+            $RemovalExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $PreviousPreference
+        }
+        $RemovalOutput | ForEach-Object { Write-Host $_ }
+        if ($RemovalExit -ne 0) {
+            $Detail = ($RemovalOutput | Select-Object -Last 10) -join [Environment]::NewLine
+            throw "Registry-aware OCR CLI removal did not finish (exit $RemovalExit).$([Environment]::NewLine)$Detail"
         }
         return $true
     } finally {

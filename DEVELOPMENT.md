@@ -138,7 +138,9 @@ powershell -NoProfile -STA -ExecutionPolicy Bypass `
 Review the numbered PNGs and `result.json` in the output directory. The
 script drives setup, checks the installed runtime and user PATH, then
 cancels and confirms removal through the registered uninstall command.
-It saves diagnostics if a step fails. See the
+It saves diagnostics if a step fails. Run again with `-RemoveOwnedTooling`
+and a new `-OutDir` to verify removal of the test's own uv and managed
+Python. Both runs leave the system runtime unchanged. See the
 [Windows CLI setup plan](docs/plans/2026-11-24-windows-cli-setup.md) for
 standard-user, UAC, and Installed apps acceptance.
 
