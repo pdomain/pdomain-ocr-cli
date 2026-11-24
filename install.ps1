@@ -25,7 +25,11 @@ param(
     [switch]$RemovePython,
     [string]$ReleaseTag,
     [switch]$PassThruSetup,
-    [switch]$AppRemovalConfirmed
+    [switch]$AppRemovalConfirmed,
+    [scriptblock]$SelectNativeCleanup,
+    [switch]$ProbeNativeRuntime,
+    [string]$PrepareNativeRuntime,
+    [string]$NativeRuntimeDirectory
 )
 
 $ErrorActionPreference = "Stop"
@@ -564,7 +568,12 @@ function Get-VcRuntimeRegistration {
 }
 
 function Register-VcRuntimeClaim {
-    param([Parameter(Mandatory = $true)][string]$EnvironmentPath, [switch]$InstalledHere)
+    param(
+        [Parameter(Mandatory = $true)][string]$EnvironmentPath,
+        [switch]$InstalledHere,
+        $InstalledRegistration,
+        [string]$InstalledIdentity
+    )
     $Previous = $env:PDOMAIN_OCR_VC_RUNTIME_CLAIM
     $PreviousCreated = $env:PDOMAIN_OCR_VC_RUNTIME_CREATED
     try {
@@ -577,7 +586,13 @@ function Register-VcRuntimeClaim {
             return
         }
         $env:PDOMAIN_OCR_VC_RUNTIME_CLAIM = ConvertTo-Json -InputObject $Packages[0] -Compress
-        $env:PDOMAIN_OCR_VC_RUNTIME_CREATED = if ($InstalledHere) { "1" } else { "0" }
+        $MatchedRegistration = $InstalledRegistration -and
+            $Packages[0].PackageId -ceq $InstalledRegistration.PackageId -and
+            $Packages[0].Version -ceq $InstalledRegistration.Version -and
+            $Packages[0].Architecture -ceq $InstalledRegistration.Architecture -and
+            $Packages[0].UninstallPath -ceq $InstalledRegistration.UninstallPath -and
+            $InstalledIdentity -and (Get-NativeVcRuntimeIdentity $Packages[0]) -ceq $InstalledIdentity
+        $env:PDOMAIN_OCR_VC_RUNTIME_CREATED = if ($InstalledHere -or $MatchedRegistration) { "1" } else { "0" }
         $Code = @"
 import os
 
@@ -587,16 +602,20 @@ try:
 except ModuleNotFoundError:
     raise SystemExit(0)
 
-record_runtime_use(
+claim = record_runtime_use(
     ComponentRegistry(),
     "pdomain-ocr-cli",
     RuntimeRegistration.from_json(os.environ["PDOMAIN_OCR_VC_RUNTIME_CLAIM"]),
     installed_here=os.environ.get("PDOMAIN_OCR_VC_RUNTIME_CREATED") == "1",
 )
+if claim is not None:
+    print("recorded")
 "@
-        $Code | & $Python -I -
+        $Recorded = ($Code | & $Python -I - | Out-String).Trim()
         if ($LASTEXITCODE -ne 0) {
             Write-Warning "Setup could not verify shared runtime ownership. Keep the Visual C++ Redistributable installed."
+        } elseif ($MatchedRegistration -and $Recorded -ceq "recorded") {
+            Save-NativeVcRuntimeState -State @{ RestartBoot = $null; Created = $null; Identity = $null }
         }
     } catch {
         Write-Warning "Setup could not verify shared runtime ownership. Keep the Visual C++ Redistributable installed."
@@ -728,12 +747,107 @@ function Write-VcRuntimeHelp {
     Write-Host "Microsoft's page: https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist"
 }
 
+function Get-NativeVcRuntimeState {
+    $Key = 'HKCU:\Software\pdomain\OCR CLI Setup'
+    if (Test-Path -LiteralPath $Key) {
+        $Json = (Get-ItemProperty -LiteralPath $Key).RuntimePreparation
+        if ($Json) { ConvertFrom-Json -InputObject $Json }
+    }
+}
+
+function Save-NativeVcRuntimeState {
+    param($State)
+    $Key = 'HKCU:\Software\pdomain\OCR CLI Setup'
+    if (-not (Test-Path -LiteralPath $Key)) { $null = New-Item -Path $Key -Force }
+    $Json = ConvertTo-Json -InputObject $State -Depth 4 -Compress
+    $null = New-ItemProperty -LiteralPath $Key -Name RuntimePreparation -PropertyType String -Value $Json -Force
+}
+
+function Get-NativeVcBootId {
+    $BootTime = (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime
+    if (-not $BootTime) { throw "Windows setup could not establish the current boot session." }
+    return [string]$BootTime.ToUniversalTime().Ticks
+}
+
+function Get-NativeVcRuntimeIdentity {
+    param($Registration)
+    try {
+        $File = Get-Item -LiteralPath $Registration.UninstallPath
+        if ($File.PSIsContainer -or ($File.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+        return "$($File.CreationTimeUtc.Ticks):$($File.LastWriteTimeUtc.Ticks):$($File.Length)"
+    } catch {
+        # Unreadable or replaced packages cannot be claimed as created here.
+    }
+}
+
+function Test-NativeVcRuntimeRestartPending {
+    $Preparation = Get-NativeVcRuntimeState
+    return [bool]($Preparation.RestartBoot -and (Get-NativeVcBootId) -ceq $Preparation.RestartBoot)
+}
+
+function Get-NativeVcRuntimeStatus {
+    param([string]$Directory)
+    # The native target starts with the VS 2022 toolset used by PyTorch 2.15.
+    # A higher floor discovered from installed binaries stays active in Setup.
+    $Minimum = [version]"14.42"
+    if ($Directory) {
+        $FloorFile = Join-Path $Directory "vc-runtime-minimum"
+        if (Test-Path -LiteralPath $FloorFile -PathType Leaf) {
+            $Minimum = [version](Get-Content -LiteralPath $FloorFile -Raw).Trim()
+        }
+    }
+    Get-VcRuntimeStatus -Minimum $Minimum
+}
+
+function Assert-NativeVcRuntimeReady {
+    param([Parameter(Mandatory = $true)][string]$Directory)
+    if (Test-NativeVcRuntimeRestartPending) {
+        throw "Restart Windows before installing OCR CLI."
+    }
+    if (-not (Get-NativeVcRuntimeStatus -Directory $Directory).Adequate) {
+        throw "Install the Visual C++ runtime first, then install OCR CLI."
+    }
+}
+
+function Initialize-NativeVcRuntime {
+    param([Parameter(Mandatory = $true)][string]$Directory)
+    if (Test-NativeVcRuntimeRestartPending) { return 3010 }
+    $Status = Get-NativeVcRuntimeStatus -Directory $Directory
+    if ($Status.Adequate) { return 0 }
+    if ($env:PD_OCR_SKIP_VC_RUNTIME -eq "1") {
+        throw "This setup run is configured to keep the system runtime unchanged."
+    }
+    $Boot = Get-NativeVcBootId
+    $WasAbsent = $false
+    if (-not $Status.Installed -and $Status.Missing.Count -eq 3) {
+        try { $WasAbsent = @(Get-VcRuntimeRegistration).Count -eq 0 }
+        catch { $WasAbsent = $false }
+    }
+    $Outcome = Install-VcRuntime -WorkDir $Directory -ReportExisting
+    $Preparation = @{ RestartBoot = $null; Created = $null; Identity = $null }
+    if ($Outcome -eq "restart-required") { $Preparation.RestartBoot = $Boot }
+    if ($WasAbsent -and $Outcome -in @("installed", "restart-required")) {
+        $Packages = @(Get-VcRuntimeRegistration)
+        if ($Packages.Count -eq 1) {
+            $Preparation.Identity = Get-NativeVcRuntimeIdentity $Packages[0]
+            if ($Preparation.Identity) { $Preparation.Created = $Packages[0] }
+        }
+    }
+    if ($Preparation.RestartBoot -or $Preparation.Created) {
+        Save-NativeVcRuntimeState -State $Preparation
+    }
+    if ($Preparation.RestartBoot) { return 3010 }
+    Assert-NativeVcRuntimeReady -Directory $Directory
+    return 0
+}
+
 function Confirm-VcRuntime {
     # Make sure the installed tool's native libraries can load. Returns
     # $true when Windows must be restarted before OCR can run.
     param(
         [Parameter(Mandatory = $true)][string]$EnvironmentPath,
-        [Parameter(Mandatory = $true)][string]$WorkDir
+        [Parameter(Mandatory = $true)][string]$WorkDir,
+        [string]$NativeRuntimeDirectory
     )
     $Floor = Get-MsvcToolsetFloor -EnvironmentPath $EnvironmentPath
     if (-not $Floor.Found) {
@@ -743,10 +857,24 @@ function Confirm-VcRuntime {
     $Needed = if ($Floor.Version) { "$($Floor.Version) or newer" } else { "any version" }
     if ($Status.Adequate) {
         Write-Host "Visual C++ runtime $($Status.Installed) found; pdomain-ocr needs $Needed."
-        Register-VcRuntimeClaim -EnvironmentPath $EnvironmentPath
+        $Claim = @{ EnvironmentPath = $EnvironmentPath }
+        if ($NativeRuntimeDirectory) {
+            $Preparation = Get-NativeVcRuntimeState
+            if ($Preparation.Created) {
+                $Claim.InstalledRegistration = $Preparation.Created
+                $Claim.InstalledIdentity = $Preparation.Identity
+            }
+        }
+        Register-VcRuntimeClaim @Claim
         return $false
     }
 
+    if ($NativeRuntimeDirectory) {
+        if ($Floor.Version) {
+            Set-Content -LiteralPath (Join-Path $NativeRuntimeDirectory "vc-runtime-minimum") -Value $Floor.Version
+        }
+        throw "The resolved OCR packages require Visual C++ $Needed. Update the runtime before retrying setup."
+    }
     if ($Status.Missing.Count -gt 0) {
         Write-Host "The Microsoft Visual C++ runtime (x64) is missing: $($Status.Missing -join ', ') not found."
     } else {
@@ -891,14 +1019,16 @@ claim_existing_tools(registry, app, uv, root, base)
 function Complete-WindowsInstall {
     # Check the Visual C++ runtime for the installed tool. Returns $true when
     # Windows must restart before OCR can run.
-    param([Parameter(Mandatory = $true)][string]$WorkDir, $UvBootstrap)
+    param([Parameter(Mandatory = $true)][string]$WorkDir, $UvBootstrap, [string]$NativeRuntimeDirectory)
     $global:LASTEXITCODE = $null
     $ToolDir = (& uv tool dir | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $ToolDir) {
         throw "'uv tool dir' failed with exit code $LASTEXITCODE; cannot check the Visual C++ runtime."
     }
     $EnvironmentPath = Join-Path $ToolDir "pdomain-ocr-cli"
-    $RestartRequired = Confirm-VcRuntime -EnvironmentPath $EnvironmentPath -WorkDir $WorkDir
+    $RuntimeArgs = @{ EnvironmentPath = $EnvironmentPath; WorkDir = $WorkDir }
+    if ($NativeRuntimeDirectory) { $RuntimeArgs.NativeRuntimeDirectory = $NativeRuntimeDirectory }
+    $RestartRequired = Confirm-VcRuntime @RuntimeArgs
     if ($UvBootstrap) {
         Publish-WindowsUv -EnvironmentPath $EnvironmentPath -Bootstrap $UvBootstrap
     }
@@ -1307,15 +1437,21 @@ def cleanup_runtime():
             raise RuntimeError("Windows reported multiple runtime packages; keeping the runtime")
         return RuntimeRegistration.from_json(json.dumps(entries[0]))
 
+    outcome = None
+
     def remove(_package):
+        nonlocal outcome
         result = action("remove").strip().splitlines()
-        return bool(result) and result[-1] == "removed"
+        outcome = result[-1] if result else None
+        return outcome == "removed"
 
     check = guards()
     if check is not None and remove_runtime(
         registry, app, package, probe=probe, uninstall=remove, siblings_safe=check[0],
     ):
         print("Removed the Visual C++ runtime.")
+    elif outcome == "restart-required":
+        print("Restart Windows to finish removing the Visual C++ runtime.")
     else:
         print("Kept the Visual C++ runtime.")
 
@@ -1347,7 +1483,8 @@ registry.release(app, uninstall=uninstall, cleanup=cleanup if data or selection 
 function Invoke-CliUninstall {
     param(
         [switch]$Preview, [switch]$RemoveRuntime, [switch]$RemoveUv, [switch]$RemoveModels,
-        [switch]$RemovePython, [switch]$AppRemovalConfirmed
+        [switch]$RemovePython, [switch]$AppRemovalConfirmed,
+        [scriptblock]$SelectNativeCleanup
     )
     $ToolDir = (& uv tool dir | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $ToolDir -or -not [IO.Path]::IsPathRooted($ToolDir)) {
@@ -1367,9 +1504,24 @@ function Invoke-CliUninstall {
     Write-Host "CLI environment: $Tool"
     Write-Host "CLI receipt: $Receipt"
     Write-Host "Uninstall keeps shared dependencies by default. Models, settings, and OCR files stay."
+    if ($SelectNativeCleanup -or $Preview -or $RemoveUv -or $RemoveModels -or $RemovePython) {
+        $Plan = Get-WindowsSharedCleanupPreview -Tool $Tool -Receipt $Receipt
+    }
+    $RuntimePackage = if (($SelectNativeCleanup -or $Preview -or $RemoveRuntime) -and
+        $env:PD_OCR_SKIP_VC_RUNTIME -ne "1") {
+        Get-CliRuntimeCleanupPackage -Tool $Tool
+    }
+    if ($SelectNativeCleanup) {
+        $Selection = & $SelectNativeCleanup $Tool $Plan $RuntimePackage
+        if (-not ($Selection -is [hashtable]) -or -not $Selection.Confirmed) { return }
+        $RemoveUv = [bool]$Selection.RemoveUv
+        $RemoveModels = [bool]$Selection.RemoveModels
+        $RemovePython = [bool]$Selection.RemovePython
+        $RemoveRuntime = [bool]$Selection.RemoveVcRuntime
+        if (-not $RemoveRuntime) { $RuntimePackage = $null }
+    }
     $SharedSelection = @{}
     if ($Preview -or $RemoveUv -or $RemoveModels -or $RemovePython) {
-        $Plan = Get-WindowsSharedCleanupPreview -Tool $Tool -Receipt $Receipt
         if (($Preview -or $RemoveUv) -and $Plan.uv) {
             Write-Host "uv executables eligible for opt-in removal:"
             $Plan.uv.paths | ForEach-Object { Write-Host "  $_" }
@@ -1402,7 +1554,6 @@ function Invoke-CliUninstall {
             Write-Host "Keeping managed Python. Setup could not verify sole ownership or other tools still use it."
         }
     }
-    $RuntimePackage = if ($Preview -or $RemoveRuntime) { Get-CliRuntimeCleanupPackage -Tool $Tool } else { $null }
     if ($RuntimePackage) {
         Write-Host "Tracked Microsoft Visual C++ Redistributable $($RuntimePackage.Version) ($($RuntimePackage.Architecture))"
         Write-Host "Registered uninstaller: $($RuntimePackage.UninstallPath)"
@@ -1413,11 +1564,12 @@ function Invoke-CliUninstall {
     if ($Preview) {
         return
     }
-    if (-not $AppRemovalConfirmed -and (Read-Host "Type REMOVE to uninstall OCR CLI") -cne "REMOVE") {
+    if (-not $SelectNativeCleanup -and -not $AppRemovalConfirmed -and
+        (Read-Host "Type REMOVE to uninstall OCR CLI") -cne "REMOVE") {
         Write-Host "Uninstall canceled."
         return
     }
-    if ($RuntimePackage -and (Read-Host "Type REMOVE RUNTIME to also remove the Visual C++ runtime") -cne "REMOVE RUNTIME") {
+    if ($RuntimePackage -and -not $SelectNativeCleanup -and (Read-Host "Type REMOVE RUNTIME to also remove the Visual C++ runtime") -cne "REMOVE RUNTIME") {
         $RuntimePackage = $null
         Write-Host "Keeping the Visual C++ runtime."
     }
@@ -1479,11 +1631,27 @@ if ($AppRemovalConfirmed -and (-not $Uninstall -or $UninstallPreview -or
     throw "Setup confirmation applies only to default app removal."
 }
 
+if ($SelectNativeCleanup -and (-not $Uninstall -or $UninstallPreview -or $AppRemovalConfirmed -or
+    $RemoveVcRuntime -or $RemoveUv -or $RemoveModels -or $RemovePython)) {
+    throw "Native cleanup selection requires uninstall without terminal cleanup flags."
+}
+
 if ($Uninstall -or $UninstallPreview) {
     if (-not (Test-IsWindowsHost)) {
         throw "This PowerShell uninstall entry point requires Windows."
     }
-    Invoke-CliUninstall -Preview:$UninstallPreview -RemoveRuntime:$RemoveVcRuntime -RemoveUv:$RemoveUv -RemoveModels:$RemoveModels -RemovePython:$RemovePython -AppRemovalConfirmed:$AppRemovalConfirmed
+    Invoke-CliUninstall -Preview:$UninstallPreview -RemoveRuntime:$RemoveVcRuntime -RemoveUv:$RemoveUv -RemoveModels:$RemoveModels -RemovePython:$RemovePython -AppRemovalConfirmed:$AppRemovalConfirmed -SelectNativeCleanup $SelectNativeCleanup
+    return
+}
+
+if ($ProbeNativeRuntime -or $PrepareNativeRuntime) {
+    if (-not (Test-IsWindowsHost)) { throw "The native runtime check requires Windows." }
+    if ($ProbeNativeRuntime) {
+        if (Test-NativeVcRuntimeRestartPending) { return 3010 }
+        if ((Get-NativeVcRuntimeStatus -Directory $NativeRuntimeDirectory).Adequate) { return 0 }
+        return 2
+    }
+    Initialize-NativeVcRuntime -Directory $PrepareNativeRuntime
     return
 }
 
@@ -1515,8 +1683,9 @@ if ($HelperPath -and (Test-Path $HelperPath)) {
     . $HelperPath
 }
 
-if ($PassThruSetup -and -not (Test-IsWindowsHost)) {
-    throw "The native setup result requires Windows."
+if ($PassThruSetup) {
+    if (-not (Test-IsWindowsHost)) { throw "The native setup result requires Windows." }
+    Assert-NativeVcRuntimeReady -Directory $NativeRuntimeDirectory
 }
 $Repo = "pdomain/pdomain-ocr-cli"
 $RequestedReleaseTag = $ReleaseTag
@@ -1696,7 +1865,9 @@ try {
 
     $RestartRequired = $false
     if (Test-IsWindowsHost) {
-        $RestartRequired = Complete-WindowsInstall -WorkDir $TempDir -UvBootstrap $UvBootstrap
+        $CompleteArgs = @{ WorkDir = $TempDir; UvBootstrap = $UvBootstrap }
+        if ($PassThruSetup) { $CompleteArgs.NativeRuntimeDirectory = $NativeRuntimeDirectory }
+        $RestartRequired = Complete-WindowsInstall @CompleteArgs
     }
 } finally {
     if ($UvBootstrap -and ($env:PATH -split [IO.Path]::PathSeparator)[0] -eq $UvBootstrap.Staging) {

@@ -282,8 +282,11 @@ it keeps update settings, cached models, uv, and Python.
 | `--remove-python` | Remove the eligible managed Python build. |
 
 Cleanup can fail if ownership or eligibility cannot be verified. OCR inputs
-and outputs stay in place. On Windows, use the PowerShell installer's
-`-UninstallPreview` and `-Uninstall` options. See the
+and outputs stay in place. On Windows, open **Settings → Apps → Installed apps → OCR CLI** for a
+native setup installation. The preview enables only cleanup options whose
+ownership setup can verify. Confirm Visual C++ removal separately because
+other Windows apps may need it. For a terminal installation, use the
+PowerShell installer's `-UninstallPreview` and `-Uninstall` options. See the
 [uninstall guide](../../README.md#uninstall).
 
 ### Environment variables

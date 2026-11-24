@@ -73,10 +73,15 @@ curl -sSL https://raw.githubusercontent.com/pdomain/pdomain-ocr-cli/master/insta
 
 **Windows (setup app):**
 
-When a release includes `OCR-CLI-Setup.exe`, open it and choose **Install**.
-Open a new terminal and run `pdomain-ocr --help`. Remove this installation
-from **Settings → Apps → Installed apps → OCR CLI**. OCR files, settings,
-and shared dependencies stay on disk.
+When a release includes `OCR-CLI-Setup.exe`, open it. Setup checks for the
+Microsoft Visual C++ Redistributable (x64) first. If needed, choose
+**Install Visual C++ Runtime** and approve the Windows prompt. Choose
+**Install** when setup confirms the runtime is ready. Open a new terminal and run `pdomain-ocr --help`. Remove this installation
+from **Settings → Apps → Installed apps → OCR CLI**. The removal window
+shows where OCR CLI is installed and enables optional cleanup only when
+setup can verify ownership. You can select eligible models, uv, managed
+Python, or the Microsoft Visual C++ Redistributable. All four choices
+start off. OCR files, settings, and shared dependencies stay on disk.
 
 **Windows (PowerShell):**
 

@@ -44,10 +44,15 @@ C#, WinForms, Windows PowerShell 5.1, uv, and the user registry.
   cancel once, then confirm. Check that the launcher, uv tool environment,
   and owned registration disappear while input, output, and shared files
   remain.
-- [ ] Verify setup reports cancellation for a refused Visual C++ prompt.
-  Check whether the existing installer left a partial uv environment and
-  record its cleanup. Verify that setup reports a pending restart separately
-  from a ready runtime.
+- [ ] Verify native setup checks Visual C++ before enabling Install. Decline
+  the separate runtime install and confirm no OCR wheel, tool, or launcher
+  appears. Verify a restart-required response keeps OCR installation
+  disabled. Confirm that an already adequate runtime needs no changes.
+- [ ] Verify that a runtime installed by setup is eligible for removal only
+  after its exact registration is recorded and still matches.
+- [ ] Check the native uninstall preview with owned and shared dependencies.
+  Eligible choices start off. Shared and unverified dependencies cannot be
+  selected. Declining the extra Visual C++ warning keeps the runtime.
 - [ ] Run `scripts/windows_native_acceptance.ps1` with `-InstallerPath` and
   a fresh `-OutDir`. Review numbered screenshots of the setup, runtime, and
   removal steps along with the result and diagnostic logs. The script uses

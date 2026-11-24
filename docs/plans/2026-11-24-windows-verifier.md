@@ -74,8 +74,9 @@ installer tests use scratch paths and registry substitutes.
 
 - [ ] With a missing runtime, exercise CLI and GUI installer decline and
   approval of UAC on separate snapshots. Verify approved setup can run
-  OCR. On decline, require an unsuccessful setup result and no new native
-  uninstall registration, and record and clean any residual uv tool.
+  OCR. Require the CLI setup EXE to block OCR installation until the runtime
+  is ready. On decline, confirm it left no CLI tool or registration. For the
+  terminal installers, record and clean any residual uv tool.
   With a preinstalled runtime, assert setup preserves it. Exercise optional runtime removal
   only for a runtime the installer installed and can prove it owns.
 - [ ] On a separate native GUI install, run the receipt-backed

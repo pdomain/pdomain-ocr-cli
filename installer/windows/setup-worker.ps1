@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Install', 'Uninstall')][string]$Mode,
+    [Parameter(Mandatory = $true)][ValidateSet('Install', 'Uninstall', 'ProbeRuntime', 'InstallRuntime')][string]$Mode,
     [string]$ReleaseTag,
     [switch]$SkipModels,
     [switch]$AutoUpdateCheck
@@ -7,6 +7,31 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'OCR CLI Setup requires Windows.' }
+
+if ($Mode -eq 'ProbeRuntime' -or $Mode -eq 'InstallRuntime') {
+    $StagedInstaller = Join-Path $PSScriptRoot 'install.ps1'
+    if ($Mode -eq 'ProbeRuntime') {
+        $RuntimeStatus = & $StagedInstaller -ProbeNativeRuntime -NativeRuntimeDirectory $PSScriptRoot
+        $ExpectedStatus = @(0, 2, 3010)
+    } else {
+        $RuntimeMutex = [Threading.Mutex]::new($false, 'Local\pdomain-ocr-cli-setup')
+        $RuntimeLocked = $false
+        try {
+            try { $RuntimeLocked = $RuntimeMutex.WaitOne(0) }
+            catch [Threading.AbandonedMutexException] { $RuntimeLocked = $true }
+            if (-not $RuntimeLocked) { throw 'Another OCR CLI setup operation is running.' }
+            $RuntimeStatus = & $StagedInstaller -PrepareNativeRuntime $PSScriptRoot
+        } finally {
+            if ($RuntimeLocked) { $RuntimeMutex.ReleaseMutex() }
+            $RuntimeMutex.Dispose()
+        }
+        $ExpectedStatus = @(0, 3010)
+    }
+    if ($RuntimeStatus -isnot [int] -or $RuntimeStatus -notin $ExpectedStatus) {
+        throw 'The Visual C++ runtime step did not report a valid status.'
+    }
+    exit $RuntimeStatus
+}
 
 $LocalAppData = [Environment]::GetFolderPath('LocalApplicationData')
 $Root = Join-Path $LocalAppData 'Programs/pdomain-ocr-cli'
@@ -89,7 +114,7 @@ function Register-OcrCli {
     }
     $env:PD_OCR_INSTALL_AUTO_UPDATE_CHECK = if ($AutoUpdateCheck) { '1' } else { '0' }
     $Result = $null
-    & $StagedInstaller -ReleaseTag $ReleaseTag -PassThruSetup -SkipModels:$SkipModels |
+    & $StagedInstaller -ReleaseTag $ReleaseTag -PassThruSetup -NativeRuntimeDirectory $PSScriptRoot -SkipModels:$SkipModels |
         ForEach-Object {
             if ($_ -is [pscustomobject] -and $_.PSObject.Properties['RestartRequired']) {
                 $Result = $_
@@ -171,6 +196,135 @@ function Read-SetupState {
     return $State
 }
 
+function Show-NativeUninstall {
+    param([string]$Tool, [string]$Launcher, $Plan, $RuntimePackage)
+
+    $Choice = @{
+        Confirmed = $false
+        RemoveUv = $false
+        RemoveModels = $false
+        RemovePython = $false
+        RemoveVcRuntime = $false
+    }
+    $Window = [Windows.Forms.Form]::new()
+    $Window.Text = 'Uninstall OCR CLI'
+    $Window.StartPosition = 'CenterScreen'
+    $Window.Size = [Drawing.Size]::new(720, 565)
+    $Window.MinimumSize = [Drawing.Size]::new(540, 440)
+    $Window.AutoScaleMode = 'Dpi'
+    try {
+        $Layout = [Windows.Forms.TableLayoutPanel]::new()
+        $Layout.Dock = 'Fill'
+        $Layout.ColumnCount = 1
+        $Layout.RowCount = 4
+        $Layout.Padding = [Windows.Forms.Padding]::new(12)
+        $null = $Layout.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent', 100))
+        $null = $Layout.RowStyles.Add([Windows.Forms.RowStyle]::new('AutoSize'))
+        $null = $Layout.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent', 100))
+        $null = $Layout.RowStyles.Add([Windows.Forms.RowStyle]::new('AutoSize'))
+        $null = $Layout.RowStyles.Add([Windows.Forms.RowStyle]::new('AutoSize'))
+        $Window.Controls.Add($Layout)
+
+        $Message = [Windows.Forms.Label]::new()
+        $Message.AutoSize = $true
+        $Message.Text = "Remove OCR CLI from this account?$([Environment]::NewLine)Settings and OCR files stay. Select any additional items to remove."
+        $Layout.Controls.Add($Message, 0, 0)
+
+        $Preview = [Windows.Forms.TextBox]::new()
+        $Preview.Dock = 'Fill'
+        $Preview.Multiline = $true
+        $Preview.ReadOnly = $true
+        $Preview.WordWrap = $false
+        $Preview.ScrollBars = 'Both'
+        $Preview.AccessibleName = 'Uninstall paths'
+        $Layout.Controls.Add($Preview, 0, 1)
+        $Lines = [Collections.Generic.List[string]]::new()
+        $Lines.Add('OCR CLI environment')
+        $Lines.Add("  $Tool")
+        $Lines.Add('OCR CLI launcher')
+        $Lines.Add("  $Launcher")
+
+        $Options = [Windows.Forms.FlowLayoutPanel]::new()
+        $Options.Dock = 'Fill'
+        $Options.AutoSize = $true
+        $Options.FlowDirection = 'TopDown'
+        $Options.WrapContents = $false
+        $Layout.Controls.Add($Options, 0, 2)
+
+        $Components = @(
+            @{ Name = 'uv'; Label = 'uv executables'; Selection = 'RemoveUv' }
+            @{ Name = 'models'; Label = 'Downloaded OCR model entries'; Selection = 'RemoveModels' }
+            @{ Name = 'python'; Label = 'Managed Python'; Selection = 'RemovePython' }
+            @{ Name = 'runtime'; Label = 'Microsoft Visual C++ Redistributable'; Selection = 'RemoveVcRuntime' }
+        )
+        $Boxes = @{}
+        foreach ($Component in $Components) {
+            $Paths = @()
+            $Label = $Component.Label
+            if ($Component.Name -eq 'runtime') {
+                if ($RuntimePackage -and $RuntimePackage.UninstallPath) {
+                    $Label = "$Label $($RuntimePackage.Version) ($($RuntimePackage.Architecture))"
+                    $Paths = @($RuntimePackage.UninstallPath)
+                }
+            } elseif ($Plan) {
+                $Entry = $Plan.($Component.Name)
+                if ($Entry -and $Entry.token) { $Paths = @($Entry.paths | Where-Object { $_ }) }
+            }
+            $Box = [Windows.Forms.CheckBox]::new()
+            $Box.AutoSize = $true
+            $Box.Text = "Also remove $Label"
+            $Box.Checked = $false
+            $Box.Enabled = $Paths.Count -gt 0
+            $Options.Controls.Add($Box)
+            $Boxes[$Component.Selection] = $Box
+            $Lines.Add('')
+            $Lines.Add($Label)
+            if ($Box.Enabled) {
+                foreach ($Path in $Paths) { $Lines.Add("  $Path") }
+            } else {
+                $Lines.Add('  Kept because setup could not verify ownership and eligibility.')
+            }
+        }
+        $Preview.Lines = $Lines.ToArray()
+
+        $Actions = [Windows.Forms.FlowLayoutPanel]::new()
+        $Actions.Dock = 'Fill'
+        $Actions.AutoSize = $true
+        $Actions.FlowDirection = 'RightToLeft'
+        $Actions.WrapContents = $false
+        $Layout.Controls.Add($Actions, 0, 3)
+
+        $Cancel = [Windows.Forms.Button]::new()
+        $Cancel.Text = 'Cancel'
+        $Cancel.DialogResult = 'Cancel'
+        $Actions.Controls.Add($Cancel)
+        $Ok = [Windows.Forms.Button]::new()
+        $Ok.Text = 'OK'
+        $Ok.DialogResult = 'OK'
+        $Actions.Controls.Add($Ok)
+        $Window.CancelButton = $Cancel
+        $Window.AcceptButton = $Cancel
+        $Window.ActiveControl = $Cancel
+        if ($Window.ShowDialog() -eq [Windows.Forms.DialogResult]::OK) {
+            $Choice.Confirmed = $true
+            foreach ($Component in $Components) {
+                $Box = $Boxes[$Component.Selection]
+                $Choice[$Component.Selection] = $Box.Enabled -and $Box.Checked
+            }
+        }
+    } finally {
+        $Window.Dispose()
+    }
+
+    if ($Choice.RemoveVcRuntime) {
+        $Warning = "Removing this Microsoft Visual C++ Redistributable can stop other Windows apps from starting.$([Environment]::NewLine)$([Environment]::NewLine)Remove version $($RuntimePackage.Version) ($($RuntimePackage.Architecture)) as well as OCR CLI?"
+        $Choice.RemoveVcRuntime = [Windows.Forms.MessageBox]::Show(
+            $Warning, 'Remove the Visual C++ runtime?', 'YesNo', 'Warning', 'Button2'
+        ) -eq [Windows.Forms.DialogResult]::Yes
+    }
+    return $Choice
+}
+
 function Remove-RegisteredOcrCli {
     if ([IO.Path]::GetFullPath($PSCommandPath) -ine [IO.Path]::GetFullPath($WorkerPath) -or
         -not (Test-Path -LiteralPath $RegistryKey) -or
@@ -179,11 +333,7 @@ function Remove-RegisteredOcrCli {
     }
     $State = Read-SetupState
     $Tool = Join-Path $State.tool_dir 'pdomain-ocr-cli'
-    $Choice = [Windows.Forms.MessageBox]::Show(
-        "Remove OCR CLI from this account?$([Environment]::NewLine)$Tool$([Environment]::NewLine)$([Environment]::NewLine)OCR files, settings, models, uv, and Python will stay.",
-        'Uninstall OCR CLI', 'OKCancel', 'Question', 'Button2')
-    if ($Choice -ne [Windows.Forms.DialogResult]::OK) { return }
-
+    $CleanupOutcomes = @()
     if ((Test-Path -LiteralPath $Tool) -or (Test-Path -LiteralPath $State.launcher)) {
         if (-not (Test-Path -LiteralPath $State.uv -PathType Leaf)) {
             throw 'The uv executable recorded by setup is missing. Reinstall OCR CLI and retry removal.'
@@ -193,8 +343,27 @@ function Remove-RegisteredOcrCli {
         }
         $env:UV_TOOL_DIR = $State.tool_dir
         $env:UV_TOOL_BIN_DIR = Split-Path -Parent $State.launcher
-        $env:PATH = (Split-Path -Parent $State.uv) + ';' + $env:PATH
-        & $InstallerPath -Uninstall -AppRemovalConfirmed
+        $env:UV_INSTALL_DIR = Split-Path -Parent $State.uv
+        $env:PATH = $env:UV_INSTALL_DIR + ';' + $env:PATH
+
+        $SelectionState = @{ Confirmed = $false }
+        $Dialog = (Get-Command Show-NativeUninstall -CommandType Function).ScriptBlock
+        $Launcher = $State.launcher
+        $Selector = {
+            param($PreviewTool, $Plan, $RuntimePackage)
+            $Selection = & $Dialog -Tool $PreviewTool -Launcher $Launcher -Plan $Plan -RuntimePackage $RuntimePackage
+            $SelectionState.Confirmed = $Selection.Confirmed
+            return $Selection
+        }.GetNewClosure()
+        $UninstallOutput = @(& $InstallerPath -Uninstall -SelectNativeCleanup $Selector 6>&1)
+        if (-not $SelectionState.Confirmed) { return }
+        $CleanupOutcomes = @($UninstallOutput | ForEach-Object { [string]$_ } |
+            Where-Object { $_ -match '^(Removed|Kept|Keeping|Restart Windows) ' })
+    } else {
+        $Choice = [Windows.Forms.MessageBox]::Show(
+            'OCR CLI is already absent. Remove its remaining setup entry?',
+            'Uninstall OCR CLI', 'OKCancel', 'Question', 'Button2')
+        if ($Choice -ne [Windows.Forms.DialogResult]::OK) { return }
     }
     if ((Test-Path -LiteralPath $Tool) -or (Test-Path -LiteralPath $State.launcher)) {
         throw 'Windows setup could not verify OCR CLI removal. The uninstall entry was kept.'
@@ -217,14 +386,19 @@ function Remove-RegisteredOcrCli {
     if (-not (Get-ChildItem -LiteralPath $Root -Force | Select-Object -First 1)) {
         Remove-Item -LiteralPath $Root
     }
-    $null = [Windows.Forms.MessageBox]::Show('OCR CLI was removed.', 'Uninstall OCR CLI', 'OK', 'Information')
+    $Message = 'OCR CLI was removed.'
+    if ($CleanupOutcomes.Count) {
+        $NewLine = [Environment]::NewLine
+        $Message += $NewLine + $NewLine + ($CleanupOutcomes -join $NewLine)
+    }
+    $null = [Windows.Forms.MessageBox]::Show($Message, 'Uninstall OCR CLI', 'OK', 'Information')
 }
 
 $Mutex = [Threading.Mutex]::new($false, 'Local\pdomain-ocr-cli-setup')
 $Locked = $false
 $Status = 0
 try {
-    if ($Mode -eq 'Uninstall') { Add-Type -AssemblyName System.Windows.Forms }
+    if ($Mode -eq 'Uninstall') { Add-Type -AssemblyName System.Windows.Forms, System.Drawing }
     try { $Locked = $Mutex.WaitOne(0) }
     catch [Threading.AbandonedMutexException] { $Locked = $true }
     if (-not $Locked) { throw 'Another OCR CLI setup operation is running.' }
