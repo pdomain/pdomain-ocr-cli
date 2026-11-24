@@ -132,8 +132,6 @@ Where a feature is a thin pass-through, the library work is tracked in
 
   The library defaults are `det_bs=2` and `reco_bs=128`. This CLI does not
   expose them.
-- **Later:** split the large happy-path and error-path test modules when a
-  split does not copy fixtures or weaken the oracles.
 
 Low findings from the 2026-11-07 spec reviews that were not in the follow-up
 list are not scheduled.

@@ -1,5 +1,5 @@
 # Pure CUDA-detection helpers for install.ps1.
-# Dot-sourced by install.ps1 and by tests/test_install_ps1_cuda.py.
+# Dot-sourced by install.ps1 and by tests/installers/test_install_ps1_cuda.py.
 # Contains NO top-level side effects.
 
 function Get-CudaVersion {

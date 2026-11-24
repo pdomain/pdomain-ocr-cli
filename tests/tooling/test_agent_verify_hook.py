@@ -982,7 +982,7 @@ class CheckTests(unittest.TestCase):
 
     def test_launcher_runs_master_check_py_not_the_worktree_copy(self) -> None:
         """The hook command executes check.py from master."""
-        source_root = Path(__file__).resolve().parents[1]
+        source_root = Path(__file__).resolve().parents[2]
         self._commit_profile()
         destination = self.repo / "agent_verify"
         destination.mkdir()

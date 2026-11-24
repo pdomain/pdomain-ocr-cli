@@ -17,7 +17,7 @@ from PIL import Image
 from pdomain_ocr_cli._ocr import _runtime
 from pdomain_ocr_cli._ocr._runtime import DefaultRuntimeSession
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = Path(__file__).parents[1] / "fixtures"
 ROTATED_PAGE = FIXTURES / "rotated_page.png"
 
 

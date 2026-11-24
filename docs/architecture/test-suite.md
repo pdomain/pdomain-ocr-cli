@@ -20,6 +20,18 @@ Supersedes:
 
 ## Suite structure
 
+Run a subsystem on its own with `uv run pytest --no-cov tests/ocr/`, or choose
+another folder from the table.
+
+| Folder | Coverage |
+| --- | --- |
+| `tests/cli/` | Parsing, startup, command output, and end-to-end CLI behavior with fakes. |
+| `tests/ocr/` | Batch planning, image handling, layout, models, and artifacts. |
+| `tests/updates/` | Update checks, activation, validation, and rollback. |
+| `tests/installers/` | Shell and PowerShell installation and removal. |
+| `tests/integration/` | OCR and layout with real models. |
+| `tests/tooling/` | Just launchers, dependency metadata, and agent hooks. |
+
 The test suite separates fast, deterministic checks from slow, model-backed
 integration tests. The fast suite covers CLI behavior, policy, output planning,
 artifact safety, warnings, model resolution, installers, dependency metadata,
@@ -75,13 +87,13 @@ PowerShell is a required test dependency. `scripts/ensure-pwsh.sh` provisions
 it through repository setup; missing `pwsh` is a setup failure, not a reason to
 skip installer tests.
 
-`tests/test_install_ps1_cuda.py` invokes the real CUDA-detection helpers.
-`tests/test_install_ps1.py` and `tests/test_install_sh.py` exercise the installer
+`tests/installers/test_install_ps1_cuda.py` invokes the real CUDA-detection helpers.
+`tests/installers/test_install_ps1.py` and `tests/installers/test_install_sh.py` exercise the installer
 entry points with fake release responses and package installs. They cover
 piped invocation, package indexes, installer flags, model prefetch, update
 preferences, and release selection.
 
-`tests/test_install_ps1_vc_runtime.py` loads the function definitions from
+`tests/installers/test_install_ps1_vc_runtime.py` loads the function definitions from
 `install.ps1`'s syntax tree without running its main body. It replaces the
 download, signature, elevation and file-version calls with PowerShell fakes,
 so the Windows-only bootstrap, runtime and main-flow steps run on Linux.
@@ -97,9 +109,9 @@ standard user, through install, retry and one-page CPU OCR. The
 [Windows proof](../research/2026-11-13-windows-installer-proof.md) lists what
 those runs did not cover, mainly the restart-required exit codes.
 
-`tests/test_cli_update.py` uses test doubles to cover approval, install
+`tests/updates/test_cli_update.py` uses test doubles to cover approval, install
 guards, saved preferences, and platform handoffs.
-`tests/test_download_models.py` checks that prefetch uses the OCR defaults
+`tests/cli/test_download_models.py` checks that prefetch uses the OCR defaults
 and reports download failures.
 
 Installed-wheel checks on Linux and native Windows verified update activation
@@ -117,7 +129,7 @@ but it must not disappear silently. `--no-illustration-placeholders` suppresses
 only the placeholder; caption text remains.
 
 A fast test also checks the default layout path with a multiset oracle.
-`tests/test_default_layout_word_preservation.py` mocks DocTR and PP-DocLayout,
+`tests/ocr/test_default_layout_word_preservation.py` mocks DocTR and PP-DocLayout,
 runs default reorganization, and asserts that every OCR word survives.
 A second test shows that `--experimental-drop-figure-words`
 may drop figure-internal words. This is the only exception.
@@ -143,25 +155,27 @@ The implementation took five different directions from the original design:
   devcontainer changes.
 - The fast content oracle uses deterministic `FakePage` recomposition. Real
   recognized text remains the slow suite's responsibility.
-- Splitting `test_main_mocked.py` improved behavioral grouping but left two
-  large successor modules, so the file-size goal was only partly achieved.
+- The initial split of `test_main_mocked.py` left two large successor
+  modules. The CLI folder now groups those cases by behavior, including
+  startup, batch processing, image decoding, output, and interruptions.
 - The slow integration suite retained its local invocation helper because its
   real-model lifecycle differs from the mocked fixture.
 
 ## Evidence
 
-Verified against the repository on 2026-07-13.
+The original suite was verified on 2026-07-13. The paths below point to
+the current files.
 
 - Code and configuration: `tests/_fakes.py`, `tests/conftest.py`, `justfile`,
   and `pyproject.toml`.
-- Fast behavior: `tests/test_main_flag_wiring.py` and
-  `tests/test_main_happy.py`.
-- Slow behavior: `tests/test_pipeline_integration.py`.
-- Default-layout word preservation: `tests/test_default_layout_word_preservation.py`
-  (fast, mocked) and `tests/test_pipeline_integration.py` (slow, real models).
-- Installer contracts: `tests/test_install_ps1_cuda.py`,
-  `tests/test_install_ps1.py`, and `tests/test_install_sh.py`.
-- Dependency metadata: `tests/test_dependency_metadata.py`.
+- Fast CLI behavior: `tests/cli/test_main_flag_wiring.py` and the focused
+  `tests/cli/test_main_*.py` modules.
+- Slow behavior: `tests/integration/test_pipeline_integration.py`.
+- Default-layout word preservation: `tests/ocr/test_default_layout_word_preservation.py`
+  (fast, mocked) and `tests/integration/test_pipeline_integration.py` (slow, real models).
+- Installer contracts: `tests/installers/test_install_ps1_cuda.py`,
+  `tests/installers/test_install_ps1.py`, and `tests/installers/test_install_sh.py`.
+- Dependency metadata: `tests/tooling/test_dependency_metadata.py`.
 - History: commits `24c889f`, `8f4b7e8`, `6823f1e`, `47e8653`, `cf36030`,
   and `d887fc0`; multiset word preservation in `c325c13`.
 - Re-verified 2026-11-07 against `7af73fc`.

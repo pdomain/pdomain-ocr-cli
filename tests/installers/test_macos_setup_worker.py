@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 import pytest
 
-WORKER = Path(__file__).resolve().parents[1] / "installer/macos/setup-worker.sh"
+WORKER = Path(__file__).resolve().parents[2] / "installer/macos/setup-worker.sh"
 
 
 @pytest.mark.parametrize(("models", "prefetch"), [("download", True), ("skip", False)])

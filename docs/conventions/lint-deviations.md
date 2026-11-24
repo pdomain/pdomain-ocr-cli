@@ -225,7 +225,7 @@ The worker probes or prefetches through an absolute launcher it validated.
 - `failOnWarnings` is enabled for basedpyright.
 - This file is the consolidated catalogue. Some updater and uninstall
   `T201` sites use a bare rule comment. The rationale is CLI output.
-- `tests/test_opencv_io_max_image_pixels.py` (lines 32, 38, 58) contains
+- `tests/ocr/test_opencv_io_max_image_pixels.py` (lines 32, 38, 58) contains
   `# noqa: F401` text inside string-literal probe scripts that the tests run in
   a subprocess. Ruff does not lint string contents, so these are not active
   suppressions.

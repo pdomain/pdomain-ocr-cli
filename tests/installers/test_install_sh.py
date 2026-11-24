@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 
 # The fake `curl` below writes exactly these bytes to the wheel file it is
 # asked to download, so tests can assert digest verification against a known

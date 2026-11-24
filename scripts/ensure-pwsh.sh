@@ -2,7 +2,7 @@
 # ensure-pwsh.sh — idempotently ensure PowerShell (pwsh) is installed.
 #
 # WHY pwsh is required:
-#   tests/test_install_ps1_cuda.py invokes the real install.ps1 script to
+#   tests/installers/test_install_ps1_cuda.py invokes the real install.ps1 script to
 #   verify that the CUDA/CPU detection logic works correctly. These are NOT
 #   mocked — they run actual PowerShell. Without pwsh the tests cannot run
 #   and must not silently skip (pwsh availability is a hard requirement of

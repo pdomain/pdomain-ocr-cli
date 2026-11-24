@@ -23,7 +23,7 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-INSTALLER = Path(__file__).resolve().parents[1] / "install.ps1"
+INSTALLER = Path(__file__).resolve().parents[2] / "install.ps1"
 
 LOAD_FUNCTIONS = f"""
 $ErrorActionPreference = "Stop"
@@ -823,7 +823,7 @@ Invoke-NativeCaptured -FilePath '{tmp_path / "missing-uv"}' -ArgumentList @("too
 
 
 def test_uv_failure_classification(tmp_path: Path) -> None:
-    # Texts are real uv 0.11.26 output (see tests/test_install_ps1.py).
+    # Texts are real uv 0.11.26 output (see tests/installers/test_install_ps1.py).
     result = _pwsh(
         """
 $Http503 = "error: Request failed after 3 retries in 8.3s`n  Caused by: HTTP status server error (503 Service Unavailable)"

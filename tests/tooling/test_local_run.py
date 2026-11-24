@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-_REPO = Path(__file__).resolve().parents[1]
+_REPO = Path(__file__).resolve().parents[2]
 _VENV_NAME = "shared env"
 _ALIAS_WARNING = "warning: 'run-local' is deprecated; use 'local-run'"
 

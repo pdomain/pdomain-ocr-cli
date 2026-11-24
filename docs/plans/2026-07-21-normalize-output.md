@@ -71,8 +71,8 @@ until the test evidence and locked import both pass.
 - Modify: `pdomain_ocr_cli/_cli_args.py`
 - Modify: `pdomain_ocr_cli/_ocr/_pipeline.py`
 - Modify the page-processing call site in `pdomain_ocr_cli/_ocr/_page_processing.py`.
-- Modify: `tests/test_parse_args.py`
-- Modify: `tests/test_text_normalize.py`
+- Modify: `tests/cli/test_parse_args.py`
+- Modify: `tests/ocr/test_text_normalize.py`
 - Modify: `docs/usage/cli-usage.md`
 
 - [ ] **Step 1: Add failing parser tests**
@@ -122,6 +122,6 @@ Expected: pytest passes and the CI command prints `PASS: ci`.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add pdomain_ocr_cli/_cli_args.py pdomain_ocr_cli/_ocr/_pipeline.py pdomain_ocr_cli/_ocr/_page_processing.py tests/test_parse_args.py tests/test_text_normalize.py docs/usage/cli-usage.md
+git add pdomain_ocr_cli/_cli_args.py pdomain_ocr_cli/_ocr/_pipeline.py pdomain_ocr_cli/_ocr/_page_processing.py tests/cli/test_parse_args.py tests/ocr/test_text_normalize.py docs/usage/cli-usage.md
 git commit -m "feat: add shared output normalization mode"
 ```

@@ -10,7 +10,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-LIB = Path(__file__).parents[1] / "scripts" / "install-cuda-detect.ps1"
+LIB = Path(__file__).parents[2] / "scripts" / "install-cuda-detect.ps1"
 
 
 def _pwsh(body: str) -> subprocess.CompletedProcess:
@@ -81,7 +81,7 @@ def test_get_cuda_version_parses_umd_query_field():
 
 
 def test_install_ps1_parses_umd_banner(tmp_path):
-    from tests.test_install_ps1_vc_runtime import _pwsh as installer_pwsh
+    from tests.installers.test_install_ps1_vc_runtime import _pwsh as installer_pwsh
 
     body = (
         "$env:CUDA_VERSION=$null\n"

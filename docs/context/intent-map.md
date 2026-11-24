@@ -29,9 +29,9 @@ Kind: context
 ## Deferred work
 
 The open lines live on the [roadmap](../roadmap.md). They are long-s
-normalization, predictor batch-size benchmarking, and a later split of the
-large test modules. The batch path reads `page.ocr_rotation_degrees`. Quote
-and dash cleanup calls `pdomain-book-contracts`.
+normalization and predictor batch-size benchmarking. The batch path reads
+`page.ocr_rotation_degrees`. Quote and dash cleanup calls
+`pdomain-book-contracts`.
 
 The update recovery worker passed process-interruption tests on Linux and
 native Windows. Sudden power loss, the Windows restart-required update path,

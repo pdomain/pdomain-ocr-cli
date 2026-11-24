@@ -183,20 +183,22 @@ test-integration:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ -n "${AI:-}" ]]; then exec just --quiet _ai test-integration; fi
-    uv run pytest -n auto --no-cov tests/test_pipeline_integration.py -v --run-slow
+    uv run pytest -n auto --no-cov tests/integration/test_pipeline_integration.py -v --run-slow
 
 test-layout-integration:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ -n "${AI:-}" ]]; then exec just --quiet _ai test-layout-integration; fi
-    uv run pytest -n auto --no-cov tests/test_pipeline_integration.py -v --run-slow -k "default_layout"
+    uv run pytest -n auto --no-cov tests/integration/test_pipeline_integration.py -v --run-slow -k "default_layout"
 
 installer-test:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ -n "${AI:-}" ]]; then exec just --quiet _ai installer-test; fi
     echo "🧪 Running installer contract tests..."
-    PYTEST_ADDOPTS=--no-cov uv run pytest -n auto tests/test_install_sh.py tests/test_install_ps1.py tests/test_install_ps1_cuda.py tests/test_install_ps1_vc_runtime.py -v
+    PYTEST_ADDOPTS=--no-cov uv run pytest -n auto -v \
+        tests/installers/test_install_sh.py tests/installers/test_install_ps1.py \
+        tests/installers/test_install_ps1_cuda.py tests/installers/test_install_ps1_vc_runtime.py
 
 coverage:
     #!/usr/bin/env bash

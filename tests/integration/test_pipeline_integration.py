@@ -31,7 +31,7 @@ from pdomain_book_tools.ocr.page import Page
 from pdomain_ocr_cli import ocr_to_txt
 from pdomain_ocr_cli._ocr import _runtime
 
-FIXTURES_DIR = Path(__file__).parent / "fixtures"
+FIXTURES_DIR = Path(__file__).parents[1] / "fixtures"
 TITLE_IMAGE = FIXTURES_DIR / "title_page_001.png"
 TITLE_EXPECTED = FIXTURES_DIR / "title_page_001.expected.txt"
 TWO_COLUMN_IMAGE = FIXTURES_DIR / "two_column_page.png"

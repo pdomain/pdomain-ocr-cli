@@ -129,7 +129,7 @@ checkpoint paths and repositories also print a warning. The CLI
 does not sandbox model deserialization itself. `pdomain-book-tools` loads
 DocTR checkpoints with `torch.load(..., weights_only=True)` and rejects any
 checkpoint that is not a plain state dict of tensors.
-`tests/test_upstream_safe_load.py` guards that upstream behavior: it scans the
+`tests/ocr/test_upstream_safe_load.py` guards that upstream behavior: it scans the
 installed package for any `torch.load` without `weights_only=True`, checks that
 a pickled object is refused at load time, and checks that the CLI passes no
 `torch_load` override.
@@ -163,7 +163,7 @@ Every direct runtime dependency has an upper bound or an exact pin.
 `pdomain-book-tools` is `>=0.31.3,<0.32`, so a book-tools patch release
 reaches users without a CLI release, and a new 0.x minor does not. The build backends are
 pinned exactly at `hatchling==1.33.0` and `hatch-vcs==0.5.0`.
-`tests/test_dependency_metadata.py` enforces both rules, including every
+`tests/tooling/test_dependency_metadata.py` enforces both rules, including every
 optional extra. It parses each requirement, so an environment marker cannot
 stand in for a version cap. `pillow` is `>=11.0,<13`. `pdomain-book-contracts`
 and `pdomain-ops` are `0.x` packages capped at `<1`. Those three ranges are
@@ -249,13 +249,13 @@ were updated for `pdomain-book-tools` 0.31.0 and `pdomain-ops` 0.12.2.
   artifact, image-limit, and model-security modules under `pdomain_ocr_cli/_ocr/`,
   `_updates/_update_check.py`, `_startup_notices.py`, `install.sh`, `install.ps1`,
   `pyproject.toml`, `scripts/do-release.sh`, and `scripts/release-common.sh`.
-- Tests: `tests/test_policy.py`, `tests/test_batch_plan.py`,
-  `tests/test_main_errors.py`, `tests/test_artifacts.py`,
-  `tests/test_image_limits.py`, `tests/test_opencv_io_max_image_pixels.py`,
-  `tests/test_model_security.py`, `tests/test_update_check_network.py`,
-  `tests/test_startup_notices.py`, `tests/test_install_sh.py`,
-  `tests/test_install_ps1.py`, `tests/test_dependency_metadata.py`, and
-  `tests/test_upstream_safe_load.py` (added 2026-11-07).
+- Tests: `tests/ocr/test_policy.py`, `tests/ocr/test_batch_plan.py`,
+  `tests/cli/test_main_*.py`, `tests/ocr/test_artifacts.py`,
+  `tests/ocr/test_image_limits.py`, `tests/ocr/test_opencv_io_max_image_pixels.py`,
+  `tests/ocr/test_model_security.py`, `tests/updates/test_update_check_network.py`,
+  `tests/cli/test_startup_notices.py`, `tests/installers/test_install_sh.py`,
+  `tests/installers/test_install_ps1.py`, `tests/tooling/test_dependency_metadata.py`, and
+  `tests/ocr/test_upstream_safe_load.py` (added 2026-11-07).
 - History: commits `87f066a`, `bcf8807`, `a0c2054`, `0287e2c`, `1c3993c`,
   and `9e8b089`; workflow removal `7041179`; installer checks `23f263e`;
   update-check diagnostics `b9e1f02`; dependency bounds `7b0f4f7`; model pin,
@@ -263,16 +263,17 @@ were updated for `pdomain-book-tools` 0.31.0 and `pdomain-ops` 0.12.2.
   `fix/spec-review-followups` (`ddf6f3f` to `211708f`). Upstream predictor defaults landed in
   `pdomain-book-tools` commit `5585d27`.
 
-The 2026-11-13 architecture pass checked crop failure handling against
+The 2026-11-13 architecture pass checked crop failure handling, artifact
+recovery ranking in `_artifacts.py`, and rotation propagation. The crop test
 `test_main_extract_illustrations_imencode_returns_false_no_tmp_swallows_unlink`
-in `tests/test_main_errors.py`, recovery ranking in `_artifacts.py`, and
-`test_single_image_compat_keeps_rotation_degrees` in
-`tests/test_upright_layout.py`. The worktree baseline at `10cbac7` passed
+now lives in `tests/cli/test_main_illustrations.py`. The rotation test
+`test_single_image_compat_keeps_rotation_degrees` now lives in
+`tests/ocr/test_upright_layout.py`. The worktree baseline at `10cbac7` passed
 `just test` with 522 tests, 16 skipped, and 100% configured coverage.
 
 At `bb50564`, the layout source change passed `just ci` with 915 tests and
-100% configured coverage. `tests/test_parse_args.py` covers incompatible
-source flags and invalid paths. `tests/test_runtime.py` covers source-specific
+100% configured coverage. `tests/cli/test_parse_args.py` covers incompatible
+source flags and invalid paths. `tests/ocr/test_runtime.py` covers source-specific
 loader options and paths that disappear during startup. An offline CPU run
 of `tests/fixtures/title_page_001.png` produced the same text with the default
 layout model and its local snapshot.

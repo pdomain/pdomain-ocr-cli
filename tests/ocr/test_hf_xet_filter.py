@@ -11,8 +11,7 @@ other than ``hf_xet`` would still trip the ``filterwarnings = ["error"]`` base
 rule and fail the test.
 
 This test is the proof that the module-less filter works: the warning is
-emitted from THIS module (tests.test_hf_xet_filter), not hf_xet, and must
-be silently ignored.
+emitted from this test module and must be silently ignored.
 """
 
 import warnings

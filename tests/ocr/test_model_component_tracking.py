@@ -239,7 +239,7 @@ def test_prefetch_records_only_new_pinned_files(
         'else\n    printf "%s\\n" "$TEST_TOOL_DIR"\nfi\n'
     )
     uv.chmod(0o755)
-    worker = Path(__file__).resolve().parents[1] / "installer/macos/setup-worker.sh"
+    worker = Path(__file__).resolve().parents[2] / "installer/macos/setup-worker.sh"
 
     def run_worker(*args: str, answer: str | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -291,7 +291,7 @@ def test_setup_records_fresh_uv_only_after_staging(tmp_path: Path) -> None:
     if find_spec("pdomain_ops.suite.model_components") is None:
         pytest.skip("shared registry is not available in this environment")
     worker = tmp_path / "setup-worker.sh"
-    source = Path(__file__).resolve().parents[1] / "installer/macos/setup-worker.sh"
+    source = Path(__file__).resolve().parents[2] / "installer/macos/setup-worker.sh"
     _ = shutil.copyfile(source, worker)
     _ = (tmp_path / "release-tag").write_text("v0.10.0\n")
     _ = (tmp_path / "install.sh").write_text(

@@ -144,7 +144,7 @@ just test-integration
 just test-layout-integration
 ```
 
-The fast suite's `tests/test_default_layout_word_preservation.py` mocks DocTR
+The fast suite's `tests/ocr/test_default_layout_word_preservation.py` mocks DocTR
 and PP-DocLayout and checks that default layout reorganization keeps every OCR
 word as a multiset. It also checks that
 `--experimental-drop-figure-words` is the only switch that may drop figure
@@ -177,22 +177,23 @@ words.
   `pdomain_ocr_cli/_ocr/_runtime.py` (single-image OCR fallback),
   `pdomain_ocr_cli/_ocr/_page_processing.py` (layout and crops), and
   `pdomain_ocr_cli/_ocr/_artifacts.py` (`PageOutputTransaction`).
-- Tests: `tests/test_upright_layout.py`
+- Tests: `tests/ocr/test_upright_layout.py`
   (`test_rotated_page_layout_and_crops_use_upright_image`,
   `test_unrotated_page_keeps_on_disk_layout_and_crops`,
   `test_kept_angle_orients_layout_when_no_buffer_is_stashed`,
   `test_upright_layout_source_rejects_non_quarter_turn`,
   `test_angle_only_crop_takes_the_marked_corner_from_real_pixels`,
   `test_pinned_batch_ocr_returns_degrees_and_the_upright_image`),
-  `tests/test_default_layout_word_preservation.py`
-  (`test_default_layout_preserves_every_ocr_word`), `tests/test_artifacts.py`.
+  `tests/ocr/test_default_layout_word_preservation.py`
+  (`test_default_layout_preserves_every_ocr_word`), `tests/ocr/test_artifacts.py`.
 - History: commit `c325c13` (v0.9.0, `pdomain-book-tools==0.30.1`) and
   `7af73fc` (v0.9.1).
 - Verified: 2026-11-07, by reading the code and tests at `7af73fc`. The
   v0.9.1 release preflight `make ci-slow` passed with 468 tests.
 
-The 2026-11-13 source review checked the warning-and-skip crop path against
-`tests/test_main_errors.py::test_main_extract_illustrations_imencode_returns_false_no_tmp_swallows_unlink`.
-The pinned batch contract test in `tests/test_upright_layout.py` exercises
+The 2026-11-13 source review checked the warning-and-skip crop path.
+The regression test now lives at
+`tests/cli/test_main_illustrations.py::test_main_extract_illustrations_imencode_returns_false_no_tmp_swallows_unlink`.
+The pinned batch contract test in `tests/ocr/test_upright_layout.py` exercises
 `pdomain-book-tools` with a mocked predictor and rotation choice; it does not
 directly exercise the `pdomain-ops` batch wrapper.
