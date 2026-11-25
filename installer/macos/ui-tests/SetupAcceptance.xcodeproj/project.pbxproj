@@ -1,0 +1,100 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		100000000000000000000001 = {
+			isa = PBXProject;
+			attributes = {LastUpgradeCheck = 1600;};
+			buildConfigurationList = 10000000000000000000000A;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = 100000000000000000000002;
+			productRefGroup = 100000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (100000000000000000000004,);
+		};
+		100000000000000000000002 = {
+			isa = PBXGroup;
+			children = (100000000000000000000005, 100000000000000000000003,);
+			sourceTree = "<group>";
+		};
+		100000000000000000000003 = {
+			isa = PBXGroup;
+			children = (100000000000000000000006,);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		100000000000000000000004 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 10000000000000000000000B;
+			buildPhases = (100000000000000000000007,);
+			buildRules = ();
+			dependencies = ();
+			name = SetupAcceptance;
+			productName = SetupAcceptance;
+			productReference = 100000000000000000000006;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		100000000000000000000005 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SetupAcceptance.swift;
+			sourceTree = "<group>";
+		};
+		100000000000000000000006 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			path = SetupAcceptance.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		100000000000000000000007 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (100000000000000000000008,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		100000000000000000000008 = {
+			isa = PBXBuildFile;
+			fileRef = 100000000000000000000005;
+		};
+		10000000000000000000000A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (10000000000000000000000C,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		10000000000000000000000B = {
+			isa = XCConfigurationList;
+			buildConfigurations = (10000000000000000000000D,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		10000000000000000000000C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		10000000000000000000000D = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = org.pdomain.ocr-cli.setup-acceptance;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+	};
+	rootObject = 100000000000000000000001;
+}

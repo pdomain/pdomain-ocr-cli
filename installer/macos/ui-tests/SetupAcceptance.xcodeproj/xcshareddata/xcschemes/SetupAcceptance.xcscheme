@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version="1.7" LastUpgradeVersion="1600">
+   <BuildAction parallelizeBuildables="NO" buildImplicitDependencies="YES">
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO"
+                           buildForArchiving="NO" buildForAnalyzing="YES">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="100000000000000000000004"
+                                BuildableName="SetupAcceptance.xctest" BlueprintName="SetupAcceptance"
+                                ReferencedContainer="container:SetupAcceptance.xcodeproj"/>
+         </BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB"
+               selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB"
+               shouldUseLaunchSchemeArgsEnv="NO">
+      <Testables>
+         <TestableReference skipped="NO" parallelizable="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="100000000000000000000004"
+                                BuildableName="SetupAcceptance.xctest" BlueprintName="SetupAcceptance"
+                                ReferencedContainer="container:SetupAcceptance.xcodeproj"/>
+         </TestableReference>
+      </Testables>
+   </TestAction>
+</Scheme>

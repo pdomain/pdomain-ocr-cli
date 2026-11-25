@@ -151,6 +151,17 @@ Run `just mac-test` or `just win-test` to dispatch the manual GitHub Actions
 install test for the latest published release. The corresponding
 `-watch` and `-logs` recipes follow a run or show its failed steps.
 
+The **macOS verifier** workflow offers `candidate`, `gui`, and `all`. The
+candidate job builds the checked-out CLI wheel and tests file and folder OCR,
+offline reuse, device selection, and terminal uninstall. The GUI job drives
+the native CLI Setup app against a published release. Choose `all` to run
+both jobs on the standard Apple Silicon runner.
+
+Download command logs, OCR outputs, and native setup screenshots from
+**Artifacts** on the run page. The native job fails if the runner cannot
+drive the controls or capture a window. CPU is valid when PyTorch reports
+MPS unavailable.
+
 ### Local-dev
 
 `local-setup` clones missing siblings, and `local-dev` runs it first.
