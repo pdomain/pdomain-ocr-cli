@@ -36,7 +36,8 @@ The [dependency lock](../../uv.lock) records the versions used in development.
 Fresh installations may resolve newer compatible patches from the pdomain
 package index. The CLI accepts `pdomain-book-tools>=0.31.3,<0.32`.
 Version 0.32 requires a cap change.
-The CLI requires `pdomain-ops>=0.12.7,<1` for Python 3.11 import compatibility.
+The CLI requires `pdomain-ops>=0.12.8,<1` for Python 3.11 support and shared
+ownership of pinned model files downloaded during setup or OCR.
 
 The installers retry failures that uv identifies as network errors up to
 twice. On Windows, the installer checks and repairs the Visual C++ runtime when

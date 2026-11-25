@@ -36,7 +36,7 @@ def _install_fake_torch(monkeypatch: pytest.MonkeyPatch, *, cuda: bool) -> None:
 
 def _hide_torch(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make ``import torch`` raise ``ImportError``."""
-    sys.modules.pop("torch", None)
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
     real_import = __import__
 
     def _import(name: str, *args: object, **kwargs: object) -> object:
@@ -153,7 +153,7 @@ def test_nudge_skipped_when_subprocess_raises_oserror(monkeypatch: pytest.Monkey
 
 def test_nudge_skipped_when_torch_import_explodes(monkeypatch: pytest.MonkeyPatch) -> None:
     """A non-ImportError raised by ``import torch`` is swallowed."""
-    sys.modules.pop("torch", None)
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
     real_import = __import__
 
     def _import(name: str, *args: object, **kwargs: object) -> object:

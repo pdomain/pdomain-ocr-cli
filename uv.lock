@@ -1522,7 +1522,7 @@ requires-dist = [
     { name = "huggingface-hub", specifier = ">=1.16,<2" },
     { name = "pdomain-book-contracts", specifier = ">=0.3.1,<1", index = "https://pdomain.github.io/pdomain-index-pip/simple/" },
     { name = "pdomain-book-tools", specifier = ">=0.31.3,<0.32", index = "https://pdomain.github.io/pdomain-index-pip/simple/" },
-    { name = "pdomain-ops", specifier = ">=0.12.7,<1", index = "https://pdomain.github.io/pdomain-index-pip/simple/" },
+    { name = "pdomain-ops", specifier = ">=0.12.8,<1", index = "https://pdomain.github.io/pdomain-index-pip/simple/" },
     { name = "pillow", specifier = ">=11.0,<13" },
 ]
 
@@ -1542,7 +1542,7 @@ dev = [
 
 [[package]]
 name = "pdomain-ops"
-version = "0.12.7"
+version = "0.12.8"
 source = { registry = "https://pdomain.github.io/pdomain-index-pip/simple/" }
 dependencies = [
     { name = "eventsourcing" },
@@ -1561,9 +1561,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://github.com/pdomain/pdomain-ops/releases/download/v0.12.7/pdomain_ops-0.12.7.tar.gz", hash = "sha256:5a8d9f64b34be871705e39d604dd5258838c42e8c887cccd66dd6dff7495def8" }
+sdist = { url = "https://github.com/pdomain/pdomain-ops/releases/download/v0.12.8/pdomain_ops-0.12.8.tar.gz", hash = "sha256:3e41cec0d5e18d6a4bd3491d0e0514cd65075a051c444adbc11c1297dc617119" }
 wheels = [
-    { url = "https://github.com/pdomain/pdomain-ops/releases/download/v0.12.7/pdomain_ops-0.12.7-py3-none-any.whl", hash = "sha256:e83aa46cc12fb6b6edf250b9bdb5ef481c7fd4e2743fb045ecb415949dc045bf" },
+    { url = "https://github.com/pdomain/pdomain-ops/releases/download/v0.12.8/pdomain_ops-0.12.8-py3-none-any.whl", hash = "sha256:1944865aa94515553d0c1ac6c0e3fe2e9e03d6e59bbffab3349122a1d73ebc6d" },
 ]
 
 [[package]]

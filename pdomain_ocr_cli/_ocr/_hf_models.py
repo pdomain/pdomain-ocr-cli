@@ -14,10 +14,13 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Protocol, TypeVar, cast, runtime_checkable
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
+
+    _ModelFileFetcher = Callable[[str, str, str | None], Path]
 
 _Result = TypeVar("_Result")
 
@@ -30,35 +33,43 @@ class _ModelComponents(Protocol):
     ) -> _Result: ...
 
 
+@runtime_checkable
+class _ModelFetcherFactory(Protocol):
+    def make_model_file_fetcher(self, app: str, source: str) -> _ModelFileFetcher: ...
+
+
 def _track_download(
     repo: str,
     revision: str | None,
     filenames: tuple[str, ...],
-    download: Callable[[], _Result],
+    download: Callable[[_ModelFileFetcher | None], _Result],
 ) -> _Result:
     if revision is None or re.fullmatch(r"[0-9a-f]{40}", revision) is None:
-        return download()
+        return download(None)
     module_name = "pdomain_ops.suite.model_components"
     try:
-        module = cast("_ModelComponents", cast("object", importlib.import_module(module_name)))
+        module = importlib.import_module(module_name)
     except ModuleNotFoundError as exc:
         if exc.name != module_name:
             raise
-        # The published dependency does not yet include the shared registry.
-        return download()
+        # Keep OCR usable with older local-development dependencies.
+        return download(None)
 
+    legacy = cast("_ModelComponents", cast("object", module))
     hub = importlib.import_module("huggingface_hub.constants")
     cache_path: object = getattr(hub, "HF_HUB_CACHE", None)
     if not isinstance(cache_path, str):
         raise TypeError("Hugging Face did not report a model cache path")
     cache = Path(cache_path).absolute()
     try:
-        entries = tuple(module.ModelCacheEntry(cache, repo, revision, name) for name in filenames)
+        entries = tuple(legacy.ModelCacheEntry(cache, repo, revision, name) for name in filenames)
     except ValueError:
         # Keep support for custom names which the ownership adapter cannot verify.
-        return download()
+        return download(None)
     source = "installer" if os.environ.get("PDOMAIN_OCR_MODEL_SOURCE") == "installer" else "runtime"
-    return module.track_model_download("pdomain-ocr-cli", source, entries, download)
+    if isinstance(module, _ModelFetcherFactory):
+        return download(module.make_model_file_fetcher("pdomain-ocr-cli", source))
+    return legacy.track_model_download("pdomain-ocr-cli", source, entries, lambda: download(None))
 
 
 def _prepare_remote_files(
@@ -68,12 +79,13 @@ def _prepare_remote_files(
     required: tuple[str, ...],
     download: Callable[[], _Result],
     *,
+    guarded_download: Callable[[_ModelFileFetcher], _Result],
     sidecars: tuple[str, ...] = (),
 ) -> _Result:
     """Announce missing required files immediately before the tracked fetch."""
     from huggingface_hub import try_to_load_from_cache
 
-    def prepare() -> _Result:
+    def prepare(fetch: _ModelFileFetcher | None) -> _Result:
         try:
             missing = any(
                 not isinstance(try_to_load_from_cache(repo, name, revision=revision), str)
@@ -84,7 +96,10 @@ def _prepare_remote_files(
             missing = False
         if missing:
             print(f"Downloading missing {label} model files...", flush=True)  # noqa: T201
-        return download()
+        if fetch is None:
+            return download()
+        with suppress_hf_unauth_warning():
+            return guarded_download(fetch)
 
     return _track_download(repo, revision, required + sidecars, prepare)
 
@@ -96,6 +111,37 @@ def _ocr_sidecars(detection: str, recognition: str) -> tuple[str, ...]:
         str(PurePosixPath(name).with_suffix(ext))
         for name in (detection, recognition)
         for ext in OCR_MODEL_SIDECARS
+    )
+
+
+def _prepare_remote_ocr_files(
+    repo: str,
+    revision: str | None,
+    detection: str,
+    recognition: str,
+    download: Callable[[], tuple[Path, Path]],
+) -> tuple[Path, Path]:
+    from huggingface_hub.errors import EntryNotFoundError
+
+    sidecars = _ocr_sidecars(detection, recognition)
+
+    def guarded(fetch: _ModelFileFetcher) -> tuple[Path, Path]:
+        models = (fetch(repo, detection, revision), fetch(repo, recognition, revision))
+        for name in sidecars:
+            try:
+                _ = fetch(repo, name, revision)
+            except EntryNotFoundError:
+                continue
+        return models
+
+    return _prepare_remote_files(
+        "OCR",
+        repo,
+        revision,
+        (detection, recognition),
+        download,
+        guarded_download=guarded,
+        sidecars=sidecars,
     )
 
 
@@ -139,7 +185,7 @@ class _PdBookToolsHfModule(Protocol):
 
     def silence_transformers_load_chatter(self, *args: object, **kwargs: object) -> object: ...
 
-    def suppress_hf_unauth_warning(self, *args: object, **kwargs: object) -> object: ...
+    def suppress_hf_unauth_warning(self) -> AbstractContextManager[None]: ...
 
 
 _HF = cast("_PdBookToolsHfModule", cast("object", importlib.import_module("pdomain_book_tools.hf")))
@@ -159,12 +205,18 @@ _resolve_ocr_models_kwargs = _HF.resolve_ocr_models
 
 def prefetch_layout_files(repo: str, revision: str | None) -> object:
     """Prefetch layout models and track the exact pinned files."""
+
+    def guarded(fetch: _ModelFileFetcher) -> None:
+        for name in LAYOUT_MODEL_FILES:
+            _ = fetch(repo, name, revision)
+
     return _prepare_remote_files(
         "layout",
         repo,
         revision,
         LAYOUT_MODEL_FILES,
         lambda: _HF.prefetch_layout_files(repo, revision),
+        guarded_download=guarded,
     )
 
 
@@ -220,13 +272,12 @@ def resolve_ocr_models(args: _HfArgs) -> tuple[Path, Path]:
 
         if det is not None:
             return resolve()
-        return _prepare_remote_files(
-            "OCR",
+        return _prepare_remote_ocr_files(
             args.hf_repo,
             args.model_version,
-            (args.det_filename, args.reco_filename),
+            args.det_filename,
+            args.reco_filename,
             resolve,
-            sidecars=_ocr_sidecars(args.det_filename, args.reco_filename),
         )
     except FileNotFoundError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)  # noqa: T201  # CLI output
@@ -292,18 +343,17 @@ def resolve_layout_source(args: _HfArgs) -> tuple[str | None, str | None, str]:
 
 def prefetch_default_models(*, revision: str, layout_model: str) -> None:
     """Cache the default OCR and layout files without loading the models."""
-    _ = _prepare_remote_files(
-        "OCR",
+    _ = _prepare_remote_ocr_files(
         DEFAULT_HF_REPO,
         revision,
-        (DEFAULT_DET_FILENAME, DEFAULT_RECO_FILENAME),
+        DEFAULT_DET_FILENAME,
+        DEFAULT_RECO_FILENAME,
         lambda: _resolve_ocr_models_kwargs(
             repo=DEFAULT_HF_REPO,
             revision=revision,
             det_filename=DEFAULT_DET_FILENAME,
             reco_filename=DEFAULT_RECO_FILENAME,
         ),
-        sidecars=_ocr_sidecars(DEFAULT_DET_FILENAME, DEFAULT_RECO_FILENAME),
     )
     layout_repo, layout_revision, _descriptor = _resolve_layout_source_kwargs(layout_model)
     if layout_repo is not None:

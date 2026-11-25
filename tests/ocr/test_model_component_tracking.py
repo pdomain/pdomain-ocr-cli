@@ -15,9 +15,42 @@ from unittest.mock import ANY, Mock, call
 import huggingface_hub
 import pytest
 from _fakes import hf_args
-from huggingface_hub import constants
+from huggingface_hub import constants, file_download
+from huggingface_hub.errors import EntryNotFoundError
+from pdomain_ops.suite.components import ComponentRegistry
+from pdomain_ops.suite.model_components import (
+    make_model_file_fetcher,
+    preview_cached_models,
+    remove_model_entry,
+)
 
 from pdomain_ocr_cli._ocr import _hf_models
+
+
+@pytest.fixture
+def hub_download(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, str, str]]:
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(cache))
+    monkeypatch.setenv("PD_SUITE_DATA_DIR", str(tmp_path / "suite"))
+    monkeypatch.delenv("PDOMAIN_OCR_MODEL_SOURCE", raising=False)
+    downloads: list[tuple[str, str, str]] = []
+
+    def download(*, repo_id: str, filename: str, revision: str, cache_dir: Path = cache) -> str:
+        downloads.append((repo_id, revision, filename))
+        if filename.endswith(".vocab"):
+            raise EntryNotFoundError(filename)
+        snapshot = (
+            Path(cache_dir) / f"models--{repo_id.replace('/', '--')}" / "snapshots" / revision
+        )
+        file = snapshot / filename
+        file.parent.mkdir(parents=True, exist_ok=True)
+        if not file.exists():
+            _ = file.write_bytes(b"download")
+        return str(file)
+
+    monkeypatch.setattr(file_download, "hf_hub_download", download)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    return downloads
 
 
 @pytest.fixture
@@ -97,6 +130,7 @@ def test_model_preparation_announces_only_a_cache_miss(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    model_registry: tuple[Mock, Mock],
 ) -> None:
     revision = "a" * 40
     cache = tmp_path / "cache"
@@ -161,46 +195,35 @@ def test_prefetch_only_falls_back_for_older_ops(
 
 
 def test_layout_prefetch_tracks_in_runtime_and_falls_back_for_custom_repo(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hub_download: list[tuple[str, str, str]]
 ) -> None:
-    if find_spec("pdomain_ops.suite.model_components") is None:
-        pytest.skip("shared registry is not available in this environment")
-    cache = tmp_path / "cache"
     suite = tmp_path / "suite"
-    monkeypatch.setenv("PD_SUITE_DATA_DIR", str(suite))
-    monkeypatch.delenv("PDOMAIN_OCR_MODEL_SOURCE", raising=False)
-    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(cache))
     revision = "b" * 40
     calls: list[str] = []
 
     def download(repo: str, _revision: str) -> None:
         calls.append(repo)
-        if repo == "pdomain/layout":
-            entry = (
-                cache
-                / "models--pdomain--layout"
-                / "snapshots"
-                / revision
-                / _hf_models.LAYOUT_MODEL_FILES[0]
-            )
-            entry.parent.mkdir(parents=True)
-            entry.touch()
 
     monkeypatch.setattr(_hf_models._HF, "prefetch_layout_files", download)
     _ = _hf_models.prefetch_layout_files("pdomain/layout", revision)
     _ = _hf_models.prefetch_layout_files("/custom/config", revision)
-    assert calls == ["pdomain/layout", "/custom/config"]
+    assert calls == ["/custom/config"]
+    assert hub_download == [
+        ("pdomain/layout", revision, name) for name in _hf_models.LAYOUT_MODEL_FILES
+    ]
     assert '"source": "runtime"' in (suite / "components.json").read_text()
     monkeypatch.setattr(constants, "HF_HUB_CACHE", None)
     with pytest.raises(TypeError, match="model cache path"):
         _ = _hf_models.prefetch_layout_files("pdomain/layout", revision)
 
 
-def test_prefetch_records_only_new_pinned_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("source", ["installer", "runtime"])
+def test_only_new_pinned_files_become_removable_for_either_download_source(
+    source: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    hub_download: list[tuple[str, str, str]],
 ) -> None:
-    if find_spec("pdomain_ops.suite.model_components") is None:
-        pytest.skip("shared registry is not available in this environment")
     revision = "a" * 40
     cache = tmp_path / "cache"
     suite = tmp_path / "suite"
@@ -209,22 +232,19 @@ def test_prefetch_records_only_new_pinned_files(
     created = snapshot / _hf_models.DEFAULT_RECO_FILENAME
     existing.parent.mkdir(parents=True)
     _ = existing.write_bytes(b"external")
-    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(cache))
-    monkeypatch.setenv("PD_SUITE_DATA_DIR", str(suite))
-    monkeypatch.setenv("PDOMAIN_OCR_MODEL_SOURCE", "installer")
-
-    def download(**_kwargs: object) -> tuple[Path, Path]:
-        created.parent.mkdir(parents=True)
-        _ = created.write_bytes(b"download")
-        return existing, created
-
-    monkeypatch.setattr(_hf_models, "_resolve_ocr_models_kwargs", download)
-    _hf_models.prefetch_default_models(revision=revision, layout_model="none")
+    if source == "installer":
+        monkeypatch.setenv("PDOMAIN_OCR_MODEL_SOURCE", source)
+        _hf_models.prefetch_default_models(revision=revision, layout_model="none")
+    else:
+        assert _hf_models.resolve_ocr_models(hf_args(model_version=revision)) == (existing, created)
+    assert (_hf_models.DEFAULT_HF_REPO, revision, _hf_models.DEFAULT_RECO_FILENAME) in hub_download
     record = (suite / "components.json").read_text()
     assert created.name in record
     assert existing.name not in record
+    assert created.with_suffix(".arch").name in record
+    assert created.with_suffix(".vocab").name not in record
     assert '"installed_by": "pdomain-ocr-cli"' in record
-    assert '"source": "installer"' in record
+    assert f'"source": "{source}"' in record
 
     tool = tmp_path / "tools/pdomain-ocr-cli"
     python = tool / "bin/python"
@@ -284,7 +304,45 @@ def test_prefetch_records_only_new_pinned_files(
     outcome = run_worker("terminal-uninstall", "--remove-models", answer="REMOVE\n")
     assert outcome.returncode == 0, outcome.stderr
     assert not created.exists()
+    assert not created.with_suffix(".arch").exists()
     assert existing.read_bytes() == b"external"
+
+
+@pytest.mark.parametrize("first_app", ["pdomain-ocr-cli", "pdomain-ocr-simple-gui"])
+def test_either_app_can_remove_a_claimed_file_after_the_other_releases_it(
+    first_app: str, tmp_path: Path, hub_download: list[tuple[str, str, str]]
+) -> None:
+    cli, gui = "pdomain-ocr-cli", "pdomain-ocr-simple-gui"
+    app_after_release = gui if first_app == cli else cli
+    repo, revision = _hf_models.DEFAULT_HF_REPO, "a" * 40
+    filename = _hf_models.DEFAULT_DET_FILENAME
+    cache = tmp_path / "cache"
+    file = cache / f"models--{repo.replace('/', '--')}" / "snapshots" / revision / filename
+    registry = ComponentRegistry()
+
+    def use_model(app: str) -> None:
+        path = (
+            _hf_models.resolve_ocr_models(hf_args(model_version=revision))[0]
+            if app == cli
+            else make_model_file_fetcher(gui, "runtime")(repo, filename, revision)
+        )
+        assert path == file
+
+    use_model(first_app)
+    use_model(app_after_release)
+    assert hub_download.count((repo, revision, filename)) == 1
+    assert file not in {item.path for item in preview_cached_models(registry, first_app, cache)}
+    assert file not in {
+        item.path for item in preview_cached_models(registry, app_after_release, cache)
+    }
+    registry.release(first_app)
+    (selection,) = (
+        item
+        for item in preview_cached_models(registry, app_after_release, cache)
+        if item.path == file
+    )
+    assert remove_model_entry(registry, app_after_release, selection, siblings_safe=lambda: True)
+    assert not file.exists()
 
 
 def test_setup_records_fresh_uv_only_after_staging(tmp_path: Path) -> None:
