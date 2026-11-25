@@ -664,7 +664,10 @@ Invoke-RegisteredVcRuntimeRemoval -Package $script:Package -CanRemove {{ $true }
         tmp_path,
     )
     assert result.returncode == 0, result.stderr
-    assert "Other Windows apps may depend" in result.stdout
+    assert (
+        "Microsoft provides the Visual C++ runtime, and many Windows apps use it." in result.stdout
+    )
+    assert "Windows may ask for administrator permission." in result.stdout
     assert result.stdout.splitlines()[-1] == expected
 
 

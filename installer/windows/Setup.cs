@@ -22,9 +22,12 @@ internal static class Setup
             if (!Regex.IsMatch(release, @"\Av[0-9]+\.[0-9]+\.[0-9]+\z"))
                 throw new InvalidDataException("Setup has an invalid release tag.");
 
+            using (Stream iconResource = OpenResource("ocr-cli.ico"))
+            using (var icon = new Icon(iconResource))
             using (var session = new SetupSession(release))
             using (var window = new SetupWindow(release, session))
             {
+                window.Icon = icon;
                 Application.Run(window);
                 return window.Result;
             }
@@ -64,7 +67,7 @@ internal sealed class SetupSession : IDisposable
         Directory.CreateDirectory(scratch);
         try
         {
-            foreach (string name in new[] { "install.ps1", "setup-worker.ps1" })
+            foreach (string name in new[] { "install.ps1", "setup-worker.ps1", "ocr-cli.ico" })
             {
                 using (Stream source = Setup.OpenResource(name))
                 using (var file = new FileStream(Path.Combine(scratch, name), FileMode.CreateNew))

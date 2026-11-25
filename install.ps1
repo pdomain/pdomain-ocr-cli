@@ -634,7 +634,8 @@ function Invoke-RegisteredVcRuntimeRemoval {
     )
     if (-not $Confirmed) {
         Write-Host "Microsoft Visual C++ Redistributable $($Package.Version) ($($Package.Architecture))"
-        Write-Host "Other Windows apps may depend on this runtime. Removing it can stop them from starting."
+        Write-Host "Microsoft provides the Visual C++ runtime, and many Windows apps use it. Removing it can stop other apps from working."
+        Write-Host "Keep it unless you need to remove it. Windows may ask for administrator permission."
         if ((Read-Host "Type REMOVE to confirm") -cne "REMOVE") {
             return "kept"
         }
@@ -1649,7 +1650,8 @@ function Invoke-CliUninstall {
     if ($RuntimePackage) {
         Write-Host "Tracked Microsoft Visual C++ Redistributable $($RuntimePackage.Version) ($($RuntimePackage.Architecture))"
         Write-Host "Registered uninstaller: $($RuntimePackage.UninstallPath)"
-        Write-Host "Other Windows apps may depend on this runtime. Removing it can stop them from starting."
+        Write-Host "Microsoft provides the Visual C++ runtime, and many Windows apps use it. Removing it can stop other apps from working."
+        Write-Host "Keep it unless you need to remove it. Windows may ask for administrator permission."
     } elseif ($RemoveRuntime) {
         Write-Host "Keeping the Visual C++ runtime. Setup could not verify provenance and sole ownership."
     }

@@ -116,6 +116,12 @@ try {
         $Observed.selection.python -or $Observed.runtime.UninstallPath -cne 'runtime') {
         throw 'Only selected, eligible ownership proofs may reach removal.'
     }
+    $Preview = (Invoke-CliUninstall -Preview 6>&1) -join ' '
+    if ($Preview -notmatch 'Microsoft provides the Visual C\+\+ runtime' -or
+        $Preview -notmatch 'many Windows apps use it' -or
+        $Preview -notmatch 'Windows may ask for administrator permission') {
+        throw 'The Visual C++ removal preview must explain the vendor, shared use, and possible elevation.'
+    }
 } finally {
     Remove-Item -LiteralPath $Root -Recurse -Force
 }

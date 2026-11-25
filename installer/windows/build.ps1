@@ -44,6 +44,7 @@ try {
     [IO.File]::WriteAllText($TagFile, $ReleaseTag, [Text.Encoding]::ASCII)
     $InstallScript = Join-Path $Repo 'install.ps1'
     $Worker = Join-Path $PSScriptRoot 'setup-worker.ps1'
+    $Icon = Join-Path $PSScriptRoot 'ocr-cli.ico'
     if (-not (Test-Path -LiteralPath $Worker -PathType Leaf)) {
         throw "The setup worker is missing: $Worker"
     }
@@ -52,7 +53,8 @@ try {
         '/nologo', '/noconfig', '/nostdlib+', '/langversion:5', '/target:winexe',
         '/platform:x64', '/optimize+', '/warnaserror+', "/out:$Exe",
         "/resource:$InstallScript,install.ps1", "/resource:$Worker,setup-worker.ps1",
-        "/resource:$TagFile,release-tag", (Join-Path $PSScriptRoot 'Setup.cs')
+        "/resource:$TagFile,release-tag", "/win32icon:$Icon", "/resource:$Icon,ocr-cli.ico",
+        (Join-Path $PSScriptRoot 'Setup.cs')
     ) + $References
     if ([IO.Path]::GetExtension($CompilerPath) -eq '.dll') {
         & dotnet $CompilerPath @CompileArguments

@@ -40,6 +40,7 @@ $PowerShell = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerSh
 $WorkerPath = Join-Path $Root 'setup-worker.ps1'
 $InstallerPath = Join-Path $Root 'install.ps1'
 $StatePath = Join-Path $Root 'install.json'
+$IconPath = Join-Path $Root 'ocr-cli.ico'
 $UninstallCommand = '"{0}" -NoLogo -NoProfile -NonInteractive -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -Mode Uninstall' -f $PowerShell, $WorkerPath
 $RetainedEnvironment = @(
     'PD_SUITE_DATA_DIR', 'UV_PYTHON_INSTALL_DIR', 'UV_CACHE_DIR', 'XDG_CONFIG_HOME',
@@ -71,7 +72,7 @@ function Assert-NoReparsePoint {
 }
 
 function Assert-SetupDirectory {
-    foreach ($Path in @($Root, $WorkerPath, $InstallerPath, $StatePath)) {
+    foreach ($Path in @($Root, $WorkerPath, $InstallerPath, $StatePath, $IconPath)) {
         Assert-NoReparsePoint -Path $Path
     }
     if (Test-Path -LiteralPath $RegistryKey) {
@@ -165,10 +166,11 @@ function Register-OcrCli {
     try {
         Set-OwnedFile -Source $StagedInstaller -Destination $InstallerPath
         Set-OwnedFile -Source $PSCommandPath -Destination $WorkerPath
+        Set-OwnedFile -Source (Join-Path $PSScriptRoot 'ocr-cli.ico') -Destination $IconPath
         Set-OwnedFile -Content ($State | ConvertTo-Json -Depth 3) -Destination $StatePath
     } catch {
         if (-not $ExistingSetup) {
-            foreach ($Owned in @($StatePath, $InstallerPath, $WorkerPath)) {
+            foreach ($Owned in @($StatePath, $InstallerPath, $WorkerPath, $IconPath)) {
                 if (Test-Path -LiteralPath $Owned -PathType Leaf) { Remove-Item -LiteralPath $Owned }
             }
         }
@@ -182,6 +184,7 @@ function Register-OcrCli {
             DisplayVersion = $ReleaseTag.Substring(1)
             InstallLocation = $Root
             UninstallString = $UninstallCommand
+            DisplayIcon = $IconPath
             Publisher = 'pdomain'
         }
         foreach ($Name in $Values.Keys) {
@@ -240,7 +243,7 @@ function Remove-NativeSettings {
 }
 
 function Show-NativeUninstall {
-    param([string]$Tool, [string]$Launcher, $Plan, $RuntimePackage, $SettingsPreview)
+    param([string]$Tool, [string]$Launcher, $Plan, $RuntimePackage, $SettingsPreview, [string]$IconPath)
 
     $Choice = @{
         Confirmed = $false
@@ -258,7 +261,16 @@ function Show-NativeUninstall {
     $Window.Size = [Drawing.Size]::new(720, 625)
     $Window.MinimumSize = [Drawing.Size]::new(540, 470)
     $Window.AutoScaleMode = 'Dpi'
+    $Icon = $null
     try {
+        if ($IconPath -and (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
+            try {
+                $Icon = [Drawing.Icon]::new($IconPath)
+                $Window.Icon = $Icon
+            } catch {
+                Write-Verbose 'The retained OCR CLI icon could not be loaded.'
+            }
+        }
         $Layout = [Windows.Forms.TableLayoutPanel]::new()
         $Layout.Dock = 'Fill'
         $Layout.ColumnCount = 1
@@ -321,7 +333,7 @@ function Show-NativeUninstall {
             }
             @{
                 Name = 'runtime'; Label = 'Microsoft Visual C++ Redistributable'; Selection = 'RemoveVcRuntime'
-                Description = 'Removes the listed Microsoft libraries. Other Windows apps can stop starting. Windows may ask for administrator permission or a restart.'
+                Description = 'Microsoft provides this runtime, and many Windows apps use it. Keep it unless you need to remove it. Windows may ask for administrator permission or a restart.'
                 Unavailable = 'Kept because setup found no matching Visual C++ Redistributable it could remove.'
             }
             @{
@@ -407,6 +419,7 @@ function Show-NativeUninstall {
         }
     } finally {
         $Window.Dispose()
+        if ($Icon) { $Icon.Dispose() }
     }
 
     if ($Choice.RemoveUvCache) {
@@ -419,7 +432,9 @@ function Show-NativeUninstall {
         ) -eq [Windows.Forms.DialogResult]::Yes
     }
     if ($Choice.RemoveVcRuntime) {
-        $Warning = "Removing this Microsoft Visual C++ Redistributable can stop other Windows apps from starting.$([Environment]::NewLine)$([Environment]::NewLine)Remove version $($RuntimePackage.Version) ($($RuntimePackage.Architecture)) as well as OCR CLI?"
+        $NewLine = [Environment]::NewLine
+        $Warning = 'Microsoft provides the Visual C++ runtime, and many Windows apps use it. Removing it can stop other apps from working. Keep it unless you need to remove it. Windows may ask for administrator permission.'
+        $Warning += "$NewLine${NewLine}Remove version $($RuntimePackage.Version) ($($RuntimePackage.Architecture)) as well as OCR CLI?"
         $Choice.RemoveVcRuntime = [Windows.Forms.MessageBox]::Show(
             $Warning, 'Remove the Visual C++ runtime?', 'YesNo', 'Warning', 'Button2'
         ) -eq [Windows.Forms.DialogResult]::Yes
@@ -459,7 +474,7 @@ function Remove-RegisteredOcrCli {
         $Launcher = $State.launcher
         $Selector = {
             param($PreviewTool, $Plan, $RuntimePackage)
-            $Selection = & $Dialog -Tool $PreviewTool -Launcher $Launcher -Plan $Plan -RuntimePackage $RuntimePackage -SettingsPreview $SettingsPreview
+            $Selection = & $Dialog -Tool $PreviewTool -Launcher $Launcher -Plan $Plan -RuntimePackage $RuntimePackage -SettingsPreview $SettingsPreview -IconPath $IconPath
             $SelectionState.Confirmed = $Selection.Confirmed
             $SelectionState.RemoveSettings = $Selection.RemoveSettings
             return $Selection
@@ -481,7 +496,7 @@ function Remove-RegisteredOcrCli {
         $CleanupOutcomes += Remove-NativeSettings -AppData $State.app_data -Expected $SettingsPreview
     }
     $Backup = @{}
-    foreach ($Path in @($InstallerPath, $StatePath, $WorkerPath)) {
+    foreach ($Path in @($InstallerPath, $StatePath, $WorkerPath, $IconPath)) {
         if (Test-Path -LiteralPath $Path -PathType Leaf) {
             $Backup[$Path] = [IO.File]::ReadAllBytes($Path)
         }
