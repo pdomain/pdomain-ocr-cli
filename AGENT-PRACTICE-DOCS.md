@@ -28,11 +28,11 @@ is excluded from the documentation graph.
 
 Use in order; stop when results are found:
 
-1. MCP `agentic_docs_search` / `agentic_docs_neighbors` — preferred (in-session, ranked).
+1. MCP `agent_practice_docs_search` / `agent_practice_docs_neighbors` — preferred (in-session, ranked).
 2. `agent-practice-docs search` / `agent-practice-docs neighbors` via Bash — MCP absent, package installed.
 3. `rg` over `docs/` — agent-practice-docs absent; read each hit's `## Agent Index`.
 
-Empty-result rule: an empty `agentic_docs_search` result is not proof of absence.
+Empty-result rule: an empty `agent_practice_docs_search` result is not proof of absence.
 Broaden with `rg` before concluding no doc exists. A truly empty index is a
 build failure; check `agent-practice-docs status`.
 
@@ -41,14 +41,14 @@ build failure; check `agent-practice-docs status`.
 Keep tool output compact; load full bodies only when the decision or edit needs
 them. Default ladder:
 
-1. `agentic_docs_search(limit=3, view="compact")` — one targeted query; read
+1. `agent_practice_docs_search(limit=3, view="compact")` — one targeted query; read
    path/title/status/score/caution before any body. `limit=3` is the shared
    default; widen only for inherently broad sweeps.
-2. `agentic_docs_show(body_mode="agent_index+headings")` — orient on the Agent Index and
+2. `agent_practice_docs_show(body_mode="agent_index+headings")` — orient on the Agent Index and
    section map with no prose body.
-3. `agentic_docs_show(body_mode="section", heading=..., max_chars=4000)` — one named
+3. `agent_practice_docs_show(body_mode="section", heading=..., max_chars=4000)` — one named
    section under a char cap (or `rg -n` / `sed -n` once the file is known).
-4. `agentic_docs_show(body_mode="full")` only when sectioned context is insufficient.
+4. `agent_practice_docs_show(body_mode="full")` only when sectioned context is insufficient.
 
 Reindex same-turn after editing indexed docs. This budget never overrides
 required current-state, intent, or governance reads.
