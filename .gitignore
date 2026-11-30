@@ -33,4 +33,4 @@ Makefile.local
 # local-dev mode marker (written by scripts/local-dev.sh)
 .venv/.pdomain-local-mode
 /.docgraph/
-/.agentic-docs/
+/.agent-practice-docs/

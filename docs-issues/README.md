@@ -5,7 +5,7 @@ repo's `docs/issues/` folder: bugs, silent failures, regressions, and
 investigations that deserve a durable, citable record instead of a throwaway chat
 summary or a per-machine memory file.
 
-It is **repo-agnostic**. It works best in a agentic-docs-governed repo (the reports
+It is **repo-agnostic**. It works best in a agent-practice-docs-governed repo (the reports
 become retrievable, linkable graph nodes), but the structure and template are
 useful in any repo.
 
@@ -40,7 +40,7 @@ the README's intro to the repo.
   & diagnosis, with commands + output) · Root-cause hypotheses (ranked) · Defects ·
   Recommended next steps · What is NOT broken · Resolution. (See `template/TEMPLATE.md`.)
 
-## Install — agentic-docs-governed repo (recommended)
+## Install — agent-practice-docs-governed repo (recommended)
 
 1. **Copy the two files:**
 
@@ -54,27 +54,27 @@ the README's intro to the repo.
    "linked from" target — usually `intent-map.md` "Open issues" or
    `current-state.md` "Risks").
 3. **Confirm the template stays out of the index.** `TEMPLATE.md` carries a
-   top-of-file `<!-- agentic-docs: ignore -->` marker. If the repo's `agentic-docs.toml`
+   top-of-file `<!-- agent-practice-docs: ignore -->` marker. If the repo's `agent-practice-docs.toml`
    uses an `exclude` list instead, add `docs/issues/TEMPLATE.md` there too. Do
    **not** markdown-link to `TEMPLATE.md` from a governed doc — a link into an
-   index-excluded file `dangles` and fails `agentic-docs check --strict`. Reference it
+   index-excluded file `dangles` and fails `agent-practice-docs check --strict`. Reference it
    by path / inline code instead.
 4. **Stage + reindex** (under `mode = "git"` a new doc is invisible until staged):
 
    ```bash
    git -C <repo> add docs/issues/
-   agentic-docs reindex --repo <repo>
-   agentic-docs check --repo <repo> --strict   # must be ok
+   agent-practice-docs reindex --repo <repo>
+   agent-practice-docs check --repo <repo> --strict   # must be ok
    ```
 
 ### Governed status vs. issue state
 
-agentic-docs's lifecycle is `draft → active → implemented → retired` — it has no
+agent-practice-docs's lifecycle is `draft → active → implemented → retired` — it has no
 "open/closed". So express the **issue's** resolution as a separate `Resolution:`
 line in the Agent Index and a final `## Resolution` section, and map the governed
 `Status:` like this:
 
-| Issue state | agentic-docs `Status:` | How |
+| Issue state | agent-practice-docs `Status:` | How |
 |---|---|---|
 | Open | `active` | a live, current-truth description of a real problem |
 | Resolved / Won't fix / Duplicate | `retired` | route through `doc-retirer`; link the fixing commit/spec in `## Resolution` |
@@ -82,9 +82,9 @@ line in the Agent Index and a final `## Resolution` section, and map the governe
 Keep frontmatter `Status:` and Agent Index `Status:` **identical** — a mismatch
 trips a `field_conflict` (→ `status-reconciler`).
 
-## Install — plain repo (no agentic-docs)
+## Install — plain repo (no agent-practice-docs)
 
-The convention still works without agentic-docs; you just lose graph retrieval/checks.
+The convention still works without agent-practice-docs; you just lose graph retrieval/checks.
 
 1. Copy both files into `docs/issues/` as above.
 2. The frontmatter is harmless as plain YAML; treat `Resolution:` / `Status:` as
@@ -98,6 +98,6 @@ The convention still works without agentic-docs; you just lose graph retrieval/c
 GitHub issues are great for tracking and discussion, but they live outside the
 repo, aren't retrievable by in-repo agents, and rot independently of the code.
 A `docs/issues/` report is **in the tree, versioned with the code, linkable from
-the docs that explain the affected system, and retrievable by agentic-docs**. Use
+the docs that explain the affected system, and retrievable by agent-practice-docs**. Use
 both: the doc is the durable evidence record; the tracker is the workflow. Link
 one to the other.

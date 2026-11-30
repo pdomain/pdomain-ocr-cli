@@ -280,7 +280,7 @@ ci:
     set -euo pipefail
     if [[ -n "${AI:-}" ]]; then exec just --quiet _ai ci; fi
     just --quiet setup pre-commit-check lint-check typecheck coverage installer-test build wheel-smoke
-    agentic-docs check --strict
+    agent-practice-docs check --strict
 
 ci-slow:
     #!/usr/bin/env bash

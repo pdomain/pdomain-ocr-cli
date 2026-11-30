@@ -14,7 +14,7 @@
     "MD060": false
   },
 
-  // Copyable templates with deliberate placeholders and a agentic-docs-ignore
+  // Copyable templates with deliberate placeholders and a agent-practice-docs-ignore
   // marker before example frontmatter. Real issue reports under docs/issues/
   // remain linted; only TEMPLATE.md is ignored (same pattern as pdomain-ops).
   "ignores": ["docs-issues/template/**", "docs/issues/TEMPLATE.md"]
