@@ -186,7 +186,7 @@ The standalone `justfile` owns the task recipes. `ci` runs these steps in order:
 2. Read-only format and lint checks.
 3. Type checking and fast coverage.
 4. Installer tests, build, and wheel smoke.
-5. Strict docgraph checks.
+5. Strict agentic-docs checks.
 
 Wheel smoke checks Python 3.11, 3.12, and 3.13 by default. `ci-slow` runs
 `ci` and then `coverage-slow`; it does not replace coverage with a plain test

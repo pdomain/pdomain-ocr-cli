@@ -74,6 +74,7 @@ exclude = [
 [tool.hatch.build.targets.sdist]
 exclude = [
     "/.docgraph",
+    "/.agentic-docs",
     "/.worktree",
     "/.worktrees",
     "/.venv*",

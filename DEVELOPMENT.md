@@ -95,7 +95,7 @@ Both coverage floors default to 100. `PYTHON_VERSIONS` defaults to
 | `wheel-smoke` | Build the wheel, install it into isolated Python 3.11 / 3.12 / 3.13 environments, and run `pdomain-ocr --version`. Override with `PYTHON_VERSIONS="3.13"` for a focused local run. |
 | `wheel-smoke-one` | Focused wheel smoke for one interpreter. Set `PYTHON_VERSION=3.11`, `3.12`, or `3.13`. |
 | `check-release-deps` | Fail release if runtime dependencies are path-sourced instead of package-index sourced. |
-| `ci` | `setup` → `pre-commit-check` → `lint-check` → `typecheck` → `coverage` → `installer-test` → `build` → `wheel-smoke` → `docgraph check --strict`. |
+| `ci` | `setup` → `pre-commit-check` → `lint-check` → `typecheck` → `coverage` → `installer-test` → `build` → `wheel-smoke` → `agentic-docs check --strict`. |
 | `ci-slow` | Run `ci`, then `coverage-slow` for full integration coverage. |
 | `clean` | Remove caches and `dist/`. |
 | `reset` | `clean` + remove `.venv` + `setup`. |

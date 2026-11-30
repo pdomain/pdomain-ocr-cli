@@ -32,7 +32,7 @@ This repo organizes documentation by its purpose and when contributors use it.
 Empty active folders are intentional and tracked via `.gitkeep`.
 
 Completed plans and specs move into architecture and are retired through
-docgraph. By default, they are deleted with a decision tombstone; Git
+agentic-docs. By default, they are deleted with a decision tombstone; Git
 preserves history.
 
 **Backlog and issues.** Standing CLI work lives in
@@ -45,4 +45,4 @@ Items that cut across several `pdomain-*` repos are filed in
 tracker is retired.
 
 The layout follows the workspace documentation taxonomy and this repository's
-[docgraph rules](../DOCGRAPH.md).
+[agentic-docs rules](../AGENTIC-DOCS.md).
