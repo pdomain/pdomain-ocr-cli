@@ -1,0 +1,554 @@
+{
+  "graph_rule": 1,
+  "sections": {
+    "arch-api-break": {},
+    "arch-crossing": {},
+    "arch-dead-code": {
+      "pdomain_ocr_cli/_updates/_self_update.py::UrlopenResponse": {
+        "value": 1
+      }
+    },
+    "arch-dead-shim": {},
+    "arch-divergent": {},
+    "arch-middle-man": {},
+    "arch-passthrough": {
+      "pdomain_ocr_cli/_ocr/_pipeline.py::<module>": {
+        "value": 5
+      },
+      "pdomain_ocr_cli/_updates/_update_check.py::<module>": {
+        "value": 1
+      }
+    },
+    "arch-repeated-literal": {},
+    "arch-shim": {},
+    "arch-single-impl": {},
+    "arch-unstable-interface": {},
+    "arch-unused-dependency": {
+      "pyproject.toml::pillow": {
+        "value": 1
+      }
+    },
+    "arch-version-pair": {},
+    "boundary-edges": {},
+    "boundary-edges-full": {},
+    "clones": {
+      "agent_verify/check.py <> agent_verify/check.py": {
+        "value": 44
+      },
+      "install.sh <> installer/macos/setup-worker.sh": {
+        "value": 11
+      },
+      "scripts/local-run.sh <> scripts/local-test-slow.sh": {
+        "value": 24
+      },
+      "scripts/local-run.sh <> scripts/local-test.sh": {
+        "value": 24
+      },
+      "scripts/local-run.sh <> scripts/local-upgrade-deps.sh": {
+        "value": 19
+      }
+    },
+    "edges": {
+      "pdomain_ocr_cli -> pdomain_ocr_cli._ocr : pdomain_ocr_cli/_ocr/_batch_plan.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._ocr : pdomain_ocr_cli/_ocr/_batch_run.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._ocr : pdomain_ocr_cli/_ocr/_hf_models.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._ocr : pdomain_ocr_cli/_ocr/_image_limits.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._ocr : pdomain_ocr_cli/_ocr/_model_security.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._ocr : pdomain_ocr_cli/_ocr/_ocr_startup.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._ocr : pdomain_ocr_cli/_ocr/_pipeline.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._ocr : pdomain_ocr_cli/_ocr/_policy.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._ocr : pdomain_ocr_cli/_ocr/_runtime.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._updates : pdomain_ocr_cli/_updates/_self_update.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._updates : pdomain_ocr_cli/_updates/_update_check.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli -> pdomain_ocr_cli._updates : pdomain_ocr_cli/_updates/_update_worker.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli._ocr -> pdomain_ocr_cli : pdomain_ocr_cli/_cli_args.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli._ocr -> pdomain_ocr_cli : pdomain_ocr_cli/_startup_notices.py": {
+        "value": 1
+      },
+      "pdomain_ocr_cli._updates -> pdomain_ocr_cli : pdomain_ocr_cli/_startup_notices.py": {
+        "value": 1
+      }
+    },
+    "exceptions": {},
+    "fork-or-upstream": {},
+    "functions": {
+      "agent_verify/check.py::_brace_body": {
+        "value": 25
+      },
+      "agent_verify/check.py::_command_groups": {
+        "value": 22
+      },
+      "agent_verify/check.py::_export_or_unset": {
+        "value": 21
+      },
+      "agent_verify/check.py::_redirect_targets": {
+        "value": 17
+      },
+      "agent_verify/check.py::_scan_with_state": {
+        "value": 19
+      },
+      "agent_verify/check.py::_shell_hook_reason": {
+        "value": 22
+      },
+      "agent_verify/check.py::_skip_wrapper_options": {
+        "value": 26
+      },
+      "agent_verify/check.py::_split_commands": {
+        "value": 25
+      },
+      "agent_verify/check.py::_substitution_bodies": {
+        "value": 18
+      },
+      "install.sh::publish_staged_uv": {
+        "value": 16
+      },
+      "installer/macos/setup-worker.sh::remove_cli_tool": {
+        "value": 36
+      },
+      "pdomain_ocr_cli/_ocr/_batch_run.py::run_batch_plan": {
+        "value": 19
+      },
+      "pdomain_ocr_cli/_ocr/_policy.py::build_run_policy": {
+        "value": 25
+      },
+      "pdomain_ocr_cli/_updates/_update_stage.py::prepare_candidate": {
+        "value": 17
+      },
+      "pdomain_ocr_cli/_updates/_update_worker.py::_validate_paths": {
+        "value": 21
+      },
+      "scripts/macos-verify.sh::validate": {
+        "value": 27
+      },
+      "scripts/release-common.sh::pdomain_release_main": {
+        "value": 24
+      }
+    },
+    "module-capability": {},
+    "module-cluster": {
+      "agent_verify::clusters": {
+        "value": 0
+      },
+      "installer::clusters": {
+        "value": 0
+      },
+      "pdomain_ocr_cli._ocr::clusters": {
+        "value": 1
+      },
+      "pdomain_ocr_cli._updates::clusters": {
+        "value": 1
+      },
+      "pdomain_ocr_cli::clusters": {
+        "value": 1
+      },
+      "scripts::clusters": {
+        "value": 0
+      },
+      "tests.scripts::clusters": {
+        "value": 0
+      }
+    },
+    "module-cochange": {
+      "install.sh <> pdomain_ocr_cli/ocr_to_txt.py": {
+        "value": 1
+      }
+    },
+    "module-consumer": {},
+    "module-prefixes": {},
+    "module-surface": {
+      "pdomain_ocr_cli._ocr::export": {
+        "value": 15
+      }
+    },
+    "reimplementation": {
+      "agent_verify/check.py::_recipe_ok#codec": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_page_processing.py::to_json_file#json-io": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_worker.py::_environment_identity#file-hash": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_worker.py::_launcher_identity#file-hash": {
+        "value": 1
+      }
+    },
+    "smell-async": {},
+    "smell-changelog-comment": {},
+    "smell-cognitive-complexity": {
+      "agent_verify/check.py::_bash_short_cluster": {
+        "value": 1
+      },
+      "agent_verify/check.py::_brace_body": {
+        "value": 1
+      },
+      "agent_verify/check.py::_command_groups": {
+        "value": 1
+      },
+      "agent_verify/check.py::_effective_venv": {
+        "value": 1
+      },
+      "agent_verify/check.py::_env_shorts": {
+        "value": 1
+      },
+      "agent_verify/check.py::_export_or_unset": {
+        "value": 1
+      },
+      "agent_verify/check.py::_hook_script": {
+        "value": 1
+      },
+      "agent_verify/check.py::_paren_body": {
+        "value": 1
+      },
+      "agent_verify/check.py::_redirect_targets": {
+        "value": 1
+      },
+      "agent_verify/check.py::_scan_with_state": {
+        "value": 1
+      },
+      "agent_verify/check.py::_shell_hook_reason": {
+        "value": 1
+      },
+      "agent_verify/check.py::_skip_wrapper_options": {
+        "value": 1
+      },
+      "agent_verify/check.py::_split_commands": {
+        "value": 1
+      },
+      "agent_verify/check.py::_strip_redirects": {
+        "value": 1
+      },
+      "agent_verify/check.py::_substitution_bodies": {
+        "value": 1
+      },
+      "agent_verify/check.py::_unquoted_words": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_batch_plan.py::collect_images": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_batch_run.py::run_batch_plan": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_ocr_startup.py::load_ocr_startup": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_page_processing.py::process_page": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_policy.py::build_run_policy": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_worker.py::_validate_paths": {
+        "value": 1
+      },
+      "tests/updates/test_cli_update.py::<module>": {
+        "value": 1
+      },
+      "tests/updates/test_update_stage.py::<module>": {
+        "value": 1
+      }
+    },
+    "smell-cognitive-complexity-full": {},
+    "smell-commented-out-code": {
+      "scripts/local-test-slow.sh::<module>": {
+        "value": 1
+      },
+      "scripts/local-test.sh::<module>": {
+        "value": 1
+      }
+    },
+    "smell-commented-out-code-full": {},
+    "smell-complex-boolean": {},
+    "smell-deep-nesting": {
+      "installer/macos/setup-worker.sh::probe": {
+        "value": 1
+      },
+      "installer/macos/setup-worker.sh::remove_cli_tool": {
+        "value": 1
+      },
+      "installer/macos/setup-worker.sh::show_model_ownership": {
+        "value": 1
+      },
+      "scripts/macos-verify.sh::validate": {
+        "value": 1
+      }
+    },
+    "smell-doc-signature-mismatch": {
+      "agent_verify/check.py::handle": {
+        "value": 1
+      },
+      "scripts/git_master_sources.py::flip_sources": {
+        "value": 1
+      }
+    },
+    "smell-file-complexity": {
+      "agent_verify/check.py::<module>": {
+        "value": 1
+      },
+      "installer/macos/setup-worker.sh::<module>": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_artifacts.py::<module>": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_stage.py::<module>": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_worker.py::<module>": {
+        "value": 1
+      }
+    },
+    "smell-furb": {
+      "agent_verify/check.py::_hook_path_reason": {
+        "value": 1
+      },
+      "agent_verify/check.py::_redirect_targets": {
+        "value": 1
+      }
+    },
+    "smell-hedging-comment": {},
+    "smell-narrating-comment": {},
+    "smell-numbered-name": {},
+    "smell-or-true": {
+      "install.sh::<module>": {
+        "value": 3
+      },
+      "scripts/ci-against-master.sh::restore": {
+        "value": 1
+      },
+      "scripts/ensure-pwsh.sh::<module>": {
+        "value": 2
+      },
+      "scripts/install-test.sh::<module>": {
+        "value": 1
+      },
+      "scripts/local-check.sh::<module>": {
+        "value": 1
+      },
+      "scripts/local-uninstall.sh::<module>": {
+        "value": 1
+      },
+      "scripts/release-common.sh::<module>": {
+        "value": 1
+      },
+      "scripts/update-pdomain-deps.sh::<module>": {
+        "value": 1
+      },
+      "scripts/upgrade-pd-book-tools.sh::<module>": {
+        "value": 1
+      }
+    },
+    "smell-perf": {},
+    "smell-placeholder": {},
+    "smell-skipped-test": {},
+    "smell-suppression": {
+      "agent_verify/check.py::_git": {
+        "value": 1
+      },
+      "agent_verify/check.py::_run_recipe": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_artifacts.py::_discard_staged": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_artifacts.py::_rollback": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_ocr/_batch_plan.py::collect_images": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_ocr/_batch_plan.py::compute_mirror_root": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_batch_run.py::_record_error": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_ocr/_batch_run.py::run_batch_plan": {
+        "value": 11
+      },
+      "pdomain_ocr_cli/_ocr/_hf_models.py::_prepare_remote_files.prepare": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_hf_models.py::resolve_ocr_models": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_ocr/_ocr_startup.py::load_ocr_startup": {
+        "value": 8
+      },
+      "pdomain_ocr_cli/_ocr/_pipeline.py::validate_extract_illustrations": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_startup_notices.py::_cuda_torch_installed": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_startup_notices.py::maybe_print_gpu_nudge": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_startup_notices.py::should_nudge_gpu_install": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_startup_notices.py::should_nudge_gpu_install._probe": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_terminal_uninstall.py::run_terminal_uninstall": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_updates/_self_update.py::_apply_release": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_updates/_self_update.py::_fail": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_self_update.py::_is_managed_install": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_self_update.py::_latest_release_tag": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_self_update.py::_launch_worker": {
+        "value": 3
+      },
+      "pdomain_ocr_cli/_updates/_self_update.py::check_runtime": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_updates/_self_update.py::run_update": {
+        "value": 6
+      },
+      "pdomain_ocr_cli/_updates/_update_check.py::_report_diagnostic": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_check.py::_report_failure": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_check.py::check_for_update": {
+        "value": 3
+      },
+      "pdomain_ocr_cli/_updates/_update_stage.py::_run": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_worker.py::_prefetch": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_worker.py::_probe": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/ocr_to_txt.py::_download_models": {
+        "value": 3
+      },
+      "pdomain_ocr_cli/ocr_to_txt.py::_run_ocr": {
+        "value": 7
+      },
+      "pdomain_ocr_cli/ocr_to_txt.py::main": {
+        "value": 2
+      }
+    },
+    "smell-swallowed-exception": {
+      "pdomain_ocr_cli/_ocr/_artifacts.py::_discard_staged": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_artifacts.py::_rollback": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_ocr/_batch_run.py::run_batch_plan": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_startup_notices.py::_cuda_torch_installed": {
+        "value": 2
+      },
+      "pdomain_ocr_cli/_startup_notices.py::maybe_print_gpu_nudge": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_startup_notices.py::should_nudge_gpu_install": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_check.py::check_for_update": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/ocr_to_txt.py::_download_models": {
+        "value": 1
+      }
+    },
+    "smell-swallowed-exception-full": {},
+    "smell-test-without-assertion": {
+      "tests/ocr/test_hf_xet_filter.py::<module>": {
+        "value": 1
+      },
+      "tests/ocr/test_pipeline_paths.py::<module>": {
+        "value": 3
+      }
+    },
+    "smell-todo-without-owner": {},
+    "smell-too-many-parameters": {
+      "pdomain_ocr_cli/_ocr/_batch_plan.py::build_batch_plan": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_batch_run.py::run_batch_plan": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_hf_models.py::_prepare_remote_files": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_page_processing.py::_stage_crops": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_ocr/_page_processing.py::process_page": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_update_worker.py::prepare_transaction": {
+        "value": 1
+      }
+    },
+    "smell-too-many-returns": {
+      "agent_verify/check.py::_bash_short_cluster": {
+        "value": 1
+      },
+      "agent_verify/check.py::_effective_venv": {
+        "value": 1
+      },
+      "agent_verify/check.py::_shell_hook_reason": {
+        "value": 1
+      },
+      "installer/macos/setup-worker.sh::terminal_uninstall": {
+        "value": 1
+      },
+      "pdomain_ocr_cli/_updates/_self_update.py::run_update": {
+        "value": 1
+      }
+    },
+    "smell-vague-name": {
+      "agent_verify/check.py::handle": {
+        "value": 1
+      }
+    },
+    "vendor-or-clean-room": {}
+  },
+  "version": 1
+}
