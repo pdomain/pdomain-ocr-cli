@@ -18,16 +18,6 @@ budget_lines = 15139
 reason = "Set by agent-practice-sprawl init 2026-12-02: current size plus 15%. Owner to review."
 
 [[module]]
-name = "tests.scripts"
-paths = []
-tests = ["tests/tooling/test_git_master_sources.py"]
-budget_lines = 46
-reason = "Set by agent-practice-sprawl init 2026-12-02: current size plus 15%, capped at 2000 lines. Owner to review."
-owns = "Tests the scripts module."
-capabilities = []
-consumers = []
-
-[[module]]
 name = "agent_verify"
 paths = ["agent_verify/**"]
 budget_lines = 1870

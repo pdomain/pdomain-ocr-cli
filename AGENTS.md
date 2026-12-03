@@ -2,7 +2,7 @@
 Status: active
 Owner: CT
 Created: 2026-05-14
-Last verified: 2026-11-07
+Last verified: 2026-12-02
 Kind: process
 ---
 
@@ -26,12 +26,14 @@ reading-order reconstruction, and a user-facing `pdomain-ocr` command.
 | `just local-test` | run fast test suite against editable local-dev siblings (local-mode only) |
 | `just local-test-slow` | run full test suite incl. slow integration tests against editable local-dev siblings (local-mode only) |
 | `just update-pdomain-deps` | bump `>=` pins of pd-* sibling deps to `pdomain-index-pip` latest; leaves diff for review |
-| `AI=1 just test` | fast suite (`uv run pytest -n auto`; skips `@pytest.mark.slow`) |
+| `AI=1 just test` | fast suite (`uv run pytest -n auto`; skips `@pytest.mark.slow`); forwards pytest options and paths, such as `just test -k 'one or two'` |
 | `AI=1 just test-slow` | full suite incl. real-model integration tests |
 | `AI=1 just test-integration` / `AI=1 just test-layout-integration` | real-model OCR suite / its default-layout cases |
 | `AI=1 just lint` / `AI=1 just format` | ruff |
 | `AI=1 just build` | sdist + wheel into `dist/` |
-| `AI=1 just ci` | setup → pre-commit → lint-check → typecheck → coverage (includes installer tests) → build → wheel-smoke → agent-practice-docs strict |
+| `AI=1 just ci` | setup → pre-commit → lint-check → typecheck → coverage (includes installer tests) → build → wheel-smoke → docs → agent-practice-sprawl strict; `just check` runs the same gate |
+| `just docs` / `just agent-practice-sprawl [--format json]` | Agent Practice Docs strict check / Sprawl check against its baseline (observe mode) |
+| `just clean-scratch` | remove finished test runs under `BUILD_SCRATCH_ROOT`; `just clean` calls it |
 | `just mac-test [runner]` / `just win-test [runner]` | start the manual macOS or Windows install test on GitHub Actions and follow it; `-watch` and `-logs` variants follow or show a run |
 | `just upgrade-pdomain-book-tools` | deprecated alias for `just update-pdomain-deps` |
 | `just release-{patch,minor,major}` | run the `just ci-slow` preflight, create and push the tag, then build and create the GitHub Release locally |
@@ -48,7 +50,7 @@ Full recipe list: `just --list`. Full dev setup: [`DEVELOPMENT.md`](DEVELOPMENT.
 
 ## Rules
 
-- Always run `AI=1 just ci` before committing.
+- Always run `AI=1 just ci` before committing. It is the full gate; `just check` runs the same gate.
 - Use just recipes first; fall back to `uv run …` only when no recipe exists.
 - Never `python -m pytest`. Always `uv run pytest -n auto` or `just test`. Bare `python`/`python3`/`.venv/bin/python` miss the venv.
 - Never silently drop OCR words. Reorganization and output options preserve
@@ -152,7 +154,7 @@ change any step below.
 
 <!-- workspace-process:end -->
 
-<!-- >>> repo-setup:repo-facts sha256:ed76e7614a8ab4a4bfb95ff198150a61690491d8a7819d13e484da353427bf18 -->
+<!-- >>> repo-setup:repo-facts sha256:91c1cdf287c6638460999d883d793db79ab35d9e22352c961458d224dbe960a1 -->
 ## Repository facts
 
 This Python 3.11-3.13 CLI turns scanned book pages into clean text. The
@@ -160,6 +162,12 @@ This Python 3.11-3.13 CLI turns scanned book pages into clean text. The
 code lives in `pdomain_ocr_cli/`; tests and fixtures live in `tests/`; project
 and user documentation lives in `docs/`. The CLI builds on the pinned
 `pdomain-book-tools` dependency for OCR, layout, and image primitives.
+
+- Docs are governed by Agent Practice Docs (`agent-practice-docs.toml`, base `master`).
+- Growth limits are in `agent-practice-sprawl.toml`, with the baseline in
+  `.agent-practice-sprawl/`, in observe mode.
+- Optional build scratch: `BUILD_SCRATCH_ROOT` in the ignored `.env.just`, used by
+  `scripts/with-build-scratch` and `scripts/clean-build-scratch`.
 <!-- <<< repo-setup:repo-facts -->
 
 <!-- >>> repo-setup:commands-and-gates sha256:dbc3cc6d8244e588879fefa67d31d3fc00e33cf2524f6f482279daf7476c7abe -->

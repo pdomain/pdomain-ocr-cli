@@ -169,9 +169,6 @@
       },
       "scripts::clusters": {
         "value": 0
-      },
-      "tests.scripts::clusters": {
-        "value": 0
       }
     },
     "module-cochange": {
