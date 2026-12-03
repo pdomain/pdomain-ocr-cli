@@ -34,3 +34,4 @@ Makefile.local
 .venv/.pdomain-local-mode
 /.docgraph/
 /.agent-practice-docs/
+.env.just

@@ -1,5 +1,7 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 set positional-arguments
+# Machine-local settings, such as BUILD_SCRATCH_ROOT. Git ignores this file.
+set dotenv-filename := ".env.just"
 
 # Copy this wrapper and install-hooks with the shell setting to sibling justfiles.
 [private]
@@ -165,12 +167,19 @@ typecheck:
     if [[ -n "${AI:-}" ]]; then exec just --quiet _ai typecheck; fi
     uv run basedpyright pdomain_ocr_cli --level error
 
-test:
+# agent-practice-builds: pytest
+[doc("Run pytest in parallel. Pass options or paths, such as -k 'one or two'. Runs tests/ when no path is given.")]
+test *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ -n "${AI:-}" ]]; then exec just --quiet _ai test; fi
+    if [[ -n "${AI:-}" ]]; then exec just --quiet -- _ai test "$@"; fi
+    has_path=0
+    for arg in "$@"; do
+        if [[ "$arg" != -* && -e "${arg%%::*}" ]]; then has_path=1; fi
+    done
+    if (( ! has_path )); then set -- tests/ "$@"; fi
     echo "🧪 Running tests..."
-    uv run pytest tests/ -v -n auto
+    exec scripts/with-build-scratch uv run pytest -v -n auto "$@"
 
 test-slow:
     #!/usr/bin/env bash
@@ -206,7 +215,7 @@ coverage:
     if [[ -n "${AI:-}" ]]; then exec just --quiet _ai coverage; fi
     COV_FAIL_UNDER="${COV_FAIL_UNDER:-100}"
     echo "🧪 Running tests with coverage (threshold: ${COV_FAIL_UNDER}%)..."
-    uv run pytest -n auto tests/ --cov=pdomain_ocr_cli --cov-report=term-missing --cov-report=html --cov-report=xml --cov-fail-under=${COV_FAIL_UNDER}
+    scripts/with-build-scratch uv run pytest -n auto tests/ --cov=pdomain_ocr_cli --cov-report=term-missing --cov-report=html --cov-report=xml --cov-fail-under=${COV_FAIL_UNDER}
     echo "📊 Coverage report: htmlcov/index.html"
 
 coverage-slow:
@@ -281,8 +290,29 @@ ci:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ -n "${AI:-}" ]]; then exec just --quiet _ai ci; fi
-    just --quiet setup pre-commit-check lint-check typecheck coverage build wheel-smoke
+    just --quiet setup pre-commit-check lint-check typecheck coverage build wheel-smoke docs
+    # agent-practice-sprawl takes variadic arguments, so it must not share a line with other recipes.
+    just --quiet agent-practice-sprawl --strict
+
+# Same full gate as ci.
+check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -n "${AI:-}" ]]; then exec just --quiet _ai check; fi
+    just --quiet ci
+
+# Check indexed documentation with Agent Practice Docs.
+docs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -n "${AI:-}" ]]; then exec just --quiet _ai docs; fi
     agent-practice-docs check --strict
+
+# Compare the code with the Agent Practice Sprawl baseline. Pass check options, such as --format json.
+agent-practice-sprawl *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    exec agent-practice-sprawl check --no-update "$@"
 
 ci-slow:
     #!/usr/bin/env bash
@@ -338,7 +368,14 @@ clean:
     rm -f coverage.xml .coverage 2>/dev/null || true
     echo "🧹 Cleaning build artifacts..."
     rm -rf dist/ 2>/dev/null || true
+    just --quiet clean-scratch
     echo "✅ Cleanup complete!"
+
+# Remove this project's finished test runs under BUILD_SCRATCH_ROOT. Runs still in use stay.
+clean-scratch:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    exec scripts/clean-build-scratch pdomain-ocr-cli
 
 release-patch:
     #!/usr/bin/env bash
