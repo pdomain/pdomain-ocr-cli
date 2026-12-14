@@ -345,12 +345,29 @@ def test_either_app_can_remove_a_claimed_file_after_the_other_releases_it(
     assert not file.exists()
 
 
+# setup-worker.sh appends these host dirs to PATH. The test strips them from its copy so a host uv there stays hidden.
+_WORKER_FALLBACK_BINS = ":/opt/homebrew/bin:/usr/local/bin"
+_WORKER_HOST_TOOLS = ("cat", "chmod", "cp", "dirname", "ln", "mkdir", "mktemp", "rm", "rmdir")
+
+
+def _host_tools_without_uv(directory: Path) -> Path:
+    """Link only the host tools setup-worker.sh needs, so a host uv stays off PATH."""
+    directory.mkdir()
+    for tool in _WORKER_HOST_TOOLS:
+        found = shutil.which(tool)
+        assert found, tool
+        (directory / tool).symlink_to(found)
+    return directory
+
+
 def test_setup_records_fresh_uv_only_after_staging(tmp_path: Path) -> None:
     if find_spec("pdomain_ops.suite.model_components") is None:
         pytest.skip("shared registry is not available in this environment")
     worker = tmp_path / "setup-worker.sh"
     source = Path(__file__).resolve().parents[2] / "installer/macos/setup-worker.sh"
-    _ = shutil.copyfile(source, worker)
+    script = source.read_text(encoding="utf-8")
+    assert script.count(_WORKER_FALLBACK_BINS) == 1
+    _ = worker.write_text(script.replace(_WORKER_FALLBACK_BINS, ""), encoding="utf-8")
     _ = (tmp_path / "release-tag").write_text("v0.10.0\n")
     _ = (tmp_path / "install.sh").write_text(
         """#!/bin/sh
@@ -428,6 +445,7 @@ INSTALL
 """
     )
     curl.chmod(0o755)
+    host_tools = _host_tools_without_uv(tmp_path / "host-tools")
     suite = tmp_path / "suite"
     python_root = tmp_path / "managed-python"
     base = python_root / "cpython-3.13.14-linux-x86_64-gnu/bin/python3.13"
@@ -436,7 +454,7 @@ INSTALL
         return subprocess.run(
             ["/bin/sh", str(worker), *args],
             env={
-                "PATH": f"{fixture_bin}:/usr/bin:/bin",
+                "PATH": f"{fixture_bin}:{host_tools}",
                 "HOME": str(tmp_path),
                 "UV_UNMANAGED_INSTALL": str(managed_uv_bin),
                 "TEST_TOOLS": str(python.parents[2]),
