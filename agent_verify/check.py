@@ -17,6 +17,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,6 +63,7 @@ class Profile:
     paths: tuple[str, ...]
     outside_venv: bool
     hook_paths: tuple[str, ...]
+    receipts: bool = False
 
 
 class CheckError(Exception):
@@ -202,6 +204,9 @@ def _load_profile(root: Path) -> Profile:
     mode = parsed.get("mode")
     if not isinstance(mode, str) or mode not in {"observe", "enforce"}:
         raise CheckError("agent-verify.toml mode must be observe or enforce.")
+    receipts = parsed.get("receipts", False)
+    if not isinstance(receipts, bool):
+        raise CheckError("agent-verify.toml receipts must be true or false.")
     inner = _as_object(parsed.get("inner"))
     deny = _as_object(parsed.get("deny"))
     if inner is None or deny is None:
@@ -222,6 +227,7 @@ def _load_profile(root: Path) -> Profile:
         paths=_string_tuple(inner.get("paths"), "paths"),
         outside_venv=outside,
         hook_paths=_string_tuple(deny.get("hook_paths"), "hook_paths"),
+        receipts=receipts,
     )
 
 
@@ -1646,29 +1652,79 @@ def _stop(
     profile: Profile,
     home: Path,
 ) -> int:
+    deadline = time.monotonic() + profile.timeout_seconds
     try:
         changed = _paths_changed(root, profile.paths)
     except CheckError as exc:
         return _fail(f"git could not list changed files, so typecheck was not skipped. {exc}")
-    if not changed:
+    if changed:
+        worktree_reason = _worktree_failure(env, root, profile, home)
+        if worktree_reason is not None:
+            result = _finish(event, profile, home, worktree_reason)
+            if profile.mode != "observe" or not profile.receipts:
+                return result
+    if not profile.receipts:
         return 0
+    try:
+        receipt_reason = _receipt_failure(env, root, profile, home, deadline)
+    except CheckError as exc:
+        return _fail(
+            f"git could not list tip changes, so receipt verification was not skipped. {exc}"
+        )
+    if receipt_reason is None:
+        return 0
+    return _finish(event, profile, home, receipt_reason)
+
+
+def _worktree_failure(
+    env: Mapping[str, str],
+    root: Path,
+    profile: Profile,
+    home: Path,
+) -> str | None:
     if profile.outside_venv and _outside_root(env.get("UV_PROJECT_ENVIRONMENT", ""), root):
-        reason = (
+        return (
             "UV_PROJECT_ENVIRONMENT points outside the repo, so typecheck was not run. "
             "Unset it or point it inside the checkout."
         )
-        return _finish(event, profile, home, reason)
     code, output = _run_recipe(root, profile, env, home)
     if code == 0:
-        return 0
-    reason = f"just {profile.recipe} failed (exit {code}).\n{output}"
-    return _finish(event, profile, home, reason)
+        return None
+    return f"just {profile.recipe} failed (exit {code}).\n{output}"
+
+
+def _receipt_failure(
+    env: Mapping[str, str],
+    root: Path,
+    profile: Profile,
+    home: Path,
+    deadline: float,
+) -> str | None:
+    sha, base = _tip_range(root)
+    tip_changed = sha != base and _matches_prefixes(
+        _name_list(root, "diff", "-z", "--name-only", "--no-renames", base, sha),
+        profile.paths,
+    )
+    if not tip_changed:
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        output = f"verification-receipt verify timed out after {profile.timeout_seconds}s.\n"
+        return f"receipt-missing: verification-receipt verify failed (exit 124).\n{output}"
+    code, output = _run_receipt_verify(root, (sha, base), remaining, env, home)
+    if code == 0:
+        return None
+    return f"receipt-missing: verification-receipt verify failed (exit {code}).\n{output}"
 
 
 def _paths_changed(root: Path, prefixes: tuple[str, ...]) -> bool:
-    changed = _name_list(root, "diff", "--name-only", "HEAD")
-    changed.extend(_name_list(root, "ls-files", "--others", "--exclude-standard"))
-    for name in changed:
+    changed = _name_list(root, "diff", "-z", "--name-only", "HEAD")
+    changed.extend(_name_list(root, "ls-files", "-z", "--others", "--exclude-standard"))
+    return _matches_prefixes(changed, prefixes)
+
+
+def _matches_prefixes(names: list[str], prefixes: tuple[str, ...]) -> bool:
+    for name in names:
         posix = name.replace("\\", "/")
         for prefix in prefixes:
             bare = prefix.strip("/")
@@ -1677,7 +1733,7 @@ def _paths_changed(root: Path, prefixes: tuple[str, ...]) -> bool:
     return False
 
 
-def _name_list(root: Path, *args: str) -> list[str]:
+def _git_text(root: Path, *args: str, fallback: str) -> str:
     completed = _git(root, *args)
     if completed is None or completed.returncode != 0:
         detail = (
@@ -1685,24 +1741,71 @@ def _name_list(root: Path, *args: str) -> list[str]:
             if completed is None
             else completed.stderr.decode(errors="replace").strip()
         )
-        raise CheckError(detail or "git could not list changed files")
+        raise CheckError(detail or fallback)
     try:
-        text = completed.stdout.decode()
+        return completed.stdout.decode()
     except UnicodeDecodeError as exc:
-        message = "git output was not UTF-8, so typecheck was not skipped."
+        message = "git output was not UTF-8."
         raise CheckError(message) from exc
-    return [line for line in text.splitlines() if line]
 
 
-def _just_program(env: Mapping[str, str], home: Path) -> str | None:
-    """Return ``just`` from ``PATH``, then ``~/.local/bin/just`` under ``home``."""
-    found = shutil.which("just", path=env.get("PATH"))
+def _git_line(root: Path, *args: str) -> str:
+    text = _git_text(root, *args, fallback=f"git {' '.join(args)} failed").strip()
+    if not text:
+        raise CheckError(f"git {' '.join(args)} returned empty output")
+    return text
+
+
+def _tip_range(root: Path) -> tuple[str, str]:
+    sha = _git_line(root, "rev-parse", "HEAD")
+    base = _git_line(root, "merge-base", _BASE, sha)
+    return sha, base
+
+
+def _name_list(root: Path, *args: str) -> list[str]:
+    text = _git_text(root, *args, fallback="git could not list changed files")
+    return [name for name in text.split("\0") if name]
+
+
+def _find_program(name: str, env: Mapping[str, str], home: Path) -> str | None:
+    """Return ``name`` from ``PATH``, then ``~/.local/bin/<name>`` under ``home``."""
+    found = shutil.which(name, path=env.get("PATH"))
     if found is not None:
         return found
-    fallback = home / ".local" / "bin" / "just"
+    fallback = home / ".local" / "bin" / name
     if fallback.is_file() and os.access(fallback, os.X_OK):
         return str(fallback)
     return None
+
+
+def _run_bounded(
+    argv: list[str],
+    *,
+    root: Path,
+    env: Mapping[str, str],
+    timeout_seconds: float,
+    stdin_bytes: bytes | None = None,
+) -> tuple[int, str, bool]:
+    try:
+        proc = subprocess.Popen(  # noqa: S603  # caller passes an absolute executable path
+            argv,
+            stdin=subprocess.PIPE if stdin_bytes is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            cwd=root,
+            env=env,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        return 127, str(exc), False
+    try:
+        output, _ = proc.communicate(stdin_bytes, timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        _kill_group(proc)
+        output, _ = proc.communicate()
+        return 124, _clip(output.decode(errors="replace")), True
+    text = _clip(output.decode(errors="replace"))
+    return (proc.returncode if proc.returncode is not None else 1), text, False
 
 
 def _run_recipe(
@@ -1711,7 +1814,7 @@ def _run_recipe(
     env: Mapping[str, str],
     home: Path,
 ) -> tuple[int, str]:
-    just = _just_program(env, home)
+    just = _find_program("just", env, home)
     if just is None:
         return 127, "just is not on PATH and ~/.local/bin/just is missing."
     try:
@@ -1720,24 +1823,46 @@ def _run_recipe(
         return 1, str(exc)
     child_env = dict(env)
     _ = child_env.pop("AI", None)
-    proc = subprocess.Popen(  # noqa: S603  # just is an absolute path; the recipe name is one token
+    code, text, timed_out = _run_bounded(
         [just, "--justfile", "-", "--working-directory", str(root), profile.recipe],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        cwd=root,
+        root=root,
         env=child_env,
-        start_new_session=True,
+        timeout_seconds=profile.timeout_seconds,
+        stdin_bytes=justfile,
     )
-    try:
-        output, _ = proc.communicate(justfile, timeout=profile.timeout_seconds)
-    except subprocess.TimeoutExpired:
-        _kill_group(proc)
-        output, _ = proc.communicate()
-        text = _clip(output.decode(errors="replace"))
+    if timed_out:
         return 124, f"just {profile.recipe} timed out after {profile.timeout_seconds}s.\n{text}"
-    text = _clip(output.decode(errors="replace"))
-    return proc.returncode if proc.returncode is not None else 1, text
+    return code, text
+
+
+def _run_receipt_verify(
+    root: Path,
+    tip: tuple[str, str],
+    timeout_seconds: float,
+    env: Mapping[str, str],
+    home: Path,
+) -> tuple[int, str]:
+    verifier = _find_program("verification-receipt", env, home)
+    if verifier is None:
+        return (
+            127,
+            "verification-receipt is not on PATH and ~/.local/bin/verification-receipt is missing.",
+        )
+    sha, base = tip
+    child_env = dict(env)
+    _ = child_env.setdefault("HOME", str(home))
+    code, text, timed_out = _run_bounded(
+        [verifier, "verify", "--repo", str(root), "--sha", sha, "--base", base],
+        root=root,
+        env=child_env,
+        timeout_seconds=timeout_seconds,
+    )
+    if timed_out:
+        return (
+            124,
+            f"verification-receipt verify timed out after {timeout_seconds:.1f}s.\n{text}",
+        )
+    return code, text
 
 
 def _kill_group(proc: subprocess.Popen[bytes]) -> None:

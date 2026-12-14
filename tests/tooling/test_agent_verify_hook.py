@@ -1021,15 +1021,214 @@ class CheckTests(unittest.TestCase):
         assert "UV_PROJECT_ENVIRONMENT" in completed.stdout
         assert "worktree" not in completed.stdout
 
+    def test_profile_rejects_non_boolean_receipts(self) -> None:
+        """A non-boolean ``receipts`` profile value fails closed."""
+        raw = _profile(mode="observe", timeout_seconds=90).replace(
+            'mode = "observe"\n',
+            'mode = "observe"\nreceipts = "yes"\n',
+        )
+        (self.repo / "agent-verify.toml").write_text(raw, encoding="utf-8")
+        (self.repo / "justfile").write_text(_justfile("exit 0"), encoding="utf-8")
+        self._git("init", "-b", "master")
+        self._git("add", "agent-verify.toml", "justfile")
+        self._git("commit", "-m", "profile")
+        code, out, err = self._run(self._stop_event())
+        assert code == 2
+        assert out == ""
+        assert "receipts" in err
+
+    def test_receipts_observe_logs_receipt_missing_for_matching_branch_tip(self) -> None:
+        """``receipts = true`` runs ``verification-receipt verify`` on the tip in observe mode."""
+        recipe_marker = self.scratch / "recipe-ran"
+        args_log = self.scratch / "verify-args.txt"
+        self._commit_profile(
+            mode="observe",
+            recipe_body=f"touch {recipe_marker}; exit 1",
+            receipts=True,
+        )
+        sha, base = self._commit_branch_change("pdomain_ocr_cli/changed.py")
+        env = self._install_verifier(
+            f'printf "%s\\n" "$@" > "{args_log}"\n'
+            'echo "missing: sandbox-install receipt for cli at tip"\n'
+            "exit 1\n"
+        )
+        code, out, _err = self._run(self._stop_event(), env)
+        assert code == 0
+        assert out == ""
+        assert not recipe_marker.exists()
+        assert args_log.read_text(encoding="utf-8").splitlines() == [
+            "verify",
+            "--repo",
+            str(self.repo.resolve()),
+            "--sha",
+            sha,
+            "--base",
+            base,
+        ]
+        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
+            encoding="utf-8"
+        )
+        assert "Would-block receipt-missing:" in log
+
+    def test_receipts_passes_when_verifier_exits_zero(self) -> None:
+        """A passing ``verification-receipt verify`` exits 0 with no would-block log."""
+        self._commit_profile(mode="observe", receipts=True)
+        self._commit_branch_change("pdomain_ocr_cli/changed.py")
+        env = self._install_verifier("exit 0\n")
+        code, out, _err = self._run(self._stop_event(), env)
+        assert code == 0
+        assert out == ""
+        log = self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log"
+        assert not log.exists()
+
+    def test_receipts_skips_when_disabled_on_base_or_outside_paths(self) -> None:
+        """Receipt verification stays silent on base, outside ``paths``, or without ``receipts``."""
+        marker = self.scratch / "verifier-ran"
+        env = self._install_verifier(f'touch "{marker}"\nexit 1\n')
+        self._commit_profile(mode="enforce", receipts=True)
+        on_base = self._run(self._stop_event(), env)
+        assert on_base[:2] == (0, "")
+        assert not marker.exists()
+
+        self._commit_branch_change("tests/test_only.py")
+        outside_paths = self._run(self._stop_event(), env)
+        assert outside_paths[:2] == (0, "")
+        assert not marker.exists()
+
+        shutil.rmtree(self.repo)
+        self.repo.mkdir()
+        self._commit_profile(mode="enforce")
+        self._commit_branch_change("pdomain_ocr_cli/changed.py")
+        disabled = self._run(self._stop_event(), env)
+        assert disabled[:2] == (0, "")
+        assert not marker.exists()
+
+    def test_receipts_enforce_blocks_then_stops_on_third_failure(self) -> None:
+        """In enforce mode, missing receipts block twice and stop on the third turn."""
+        self._commit_profile(mode="enforce", receipts=True)
+        self._commit_branch_change("pdomain_ocr_cli/changed.py")
+        env = self._install_verifier('echo "missing: sandbox-install receipt for cli"\nexit 1\n')
+        event = self._stop_event()
+        first = self._run(event, env)
+        second = self._run(event, env)
+        third = self._run(event, env)
+        assert first[0] == 2
+        assert '"decision": "block"' in first[1]
+        assert "receipt-missing" in first[1]
+        assert "missing: sandbox-install receipt for cli" in first[1]
+        assert second[0] == 2
+        assert third[0] == 0
+        assert '"continue": false' in third[1]
+        assert "receipt-missing" in third[1]
+
+    def test_receipts_finds_verifier_under_home_and_reports_missing_binary(self) -> None:
+        """Stop falls back to ``~/.local/bin/verification-receipt`` and reports when absent."""
+        self._commit_profile(mode="observe", receipts=True)
+        self._commit_branch_change("pdomain_ocr_cli/changed.py")
+        marker = self.scratch / "home-verifier-ran"
+        env = self._install_verifier(f'/usr/bin/touch "{marker}"\nexit 0\n', under_home=True)
+        code, out, err = self._run(self._stop_event(), env)
+        assert marker.is_file(), (code, out, err)
+        assert code == 0
+        assert out == ""
+
+        (self.home / ".local" / "bin" / "verification-receipt").unlink()
+        missing = self._run(self._stop_event(), env)
+        assert missing[:2] == (0, "")
+        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
+            encoding="utf-8"
+        )
+        assert "Would-block receipt-missing:" in log
+
+    def test_receipts_timeout_blocks_in_enforce(self) -> None:
+        """The checker kills a receipt verification command that exceeds timeout."""
+        self._commit_profile(mode="enforce", timeout_seconds=1, receipts=True)
+        self._commit_branch_change("pdomain_ocr_cli/changed.py")
+        env = self._install_verifier("sleep 30\n")
+        code, out, _err = self._run(self._stop_event(), env)
+        assert code == 2
+        assert "receipt-missing" in out
+        assert "timed out" in out
+
+    def test_receipts_fails_closed_when_merge_base_fails(self) -> None:
+        """Stop fails closed if git cannot compute the tip range for receipts."""
+        self._commit_profile(mode="observe", receipts=True)
+        self._commit_branch_change("pdomain_ocr_cli/changed.py")
+        original = check._git
+
+        def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[bytes] | None:
+            if args and args[0] == "merge-base":
+                return subprocess.CompletedProcess(args, 1, stdout=b"", stderr=b"bad base")
+            return original(cwd, *args)
+
+        check._git = _git
+        try:
+            code, out, err = self._run(self._stop_event())
+        finally:
+            check._git = original
+        assert code == 2
+        assert out == ""
+        assert "receipt verification was not skipped" in err
+
+    def test_receipts_runs_after_passing_worktree_recipe(self) -> None:
+        """When both dirty worktree and branch tip match ``paths``, both checks run."""
+        marker = self.scratch / "recipe-ran"
+        self._commit_profile(mode="observe", recipe_body=f"touch {marker}", receipts=True)
+        self._commit_branch_change("pdomain_ocr_cli/changed.py")
+        (self.repo / "pdomain_ocr_cli" / "changed.py").write_text("x = 2\n", encoding="utf-8")
+        env = self._install_verifier('echo "missing: sandbox-install receipt"\nexit 1\n')
+        code, out, _err = self._run(self._stop_event(), env)
+        assert marker.is_file()
+        assert code == 0
+        assert out == ""
+        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
+            encoding="utf-8"
+        )
+        assert "Would-block receipt-missing:" in log
+
+    def test_receipts_observe_still_logs_after_failing_worktree_recipe(self) -> None:
+        """In observe mode, a failing worktree recipe does not suppress receipt logging."""
+        self._commit_profile(mode="observe", recipe_body="exit 1", receipts=True)
+        self._commit_branch_change("pdomain_ocr_cli/changed.py")
+        (self.repo / "pdomain_ocr_cli" / "changed.py").write_text("x = 2\n", encoding="utf-8")
+        env = self._install_verifier('echo "missing: sandbox-install receipt"\nexit 1\n')
+        code, out, _err = self._run(self._stop_event(), env)
+        assert code == 0
+        assert out == ""
+        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
+            encoding="utf-8"
+        )
+        assert "Would-block just typecheck failed" in log
+        assert "Would-block receipt-missing:" in log
+
+    def test_receipts_handles_non_ascii_paths_and_broken_verifier_exec(self) -> None:
+        """NUL-delimited git diffs match non-ASCII paths and broken executables route through finish."""
+        self._commit_profile(mode="observe", receipts=True)
+        self._commit_branch_change("pdomain_ocr_cli/café.py")
+        bindir = self.scratch / "broken-bin"
+        bindir.mkdir()
+        broken = bindir / "verification-receipt"
+        broken.write_text("#!/nonexistent/interpreter\n", encoding="utf-8")
+        broken.chmod(0o755)
+        env = {"PATH": f"{bindir}:{os.environ.get('PATH', '')}"}
+        code, out, _err = self._run(self._stop_event(), env)
+        assert code == 0
+        assert out == ""
+        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
+            encoding="utf-8"
+        )
+        assert "Would-block receipt-missing: verification-receipt verify failed (exit 127)." in log
+
     def _commit_profile(
         self,
         *,
         mode: str = "observe",
         recipe_body: str = "exit 0",
         timeout_seconds: int = 90,
+        receipts: bool | None = None,
     ) -> None:
         (self.repo / "agent-verify.toml").write_text(
-            _profile(mode=mode, timeout_seconds=timeout_seconds),
+            _profile(mode=mode, timeout_seconds=timeout_seconds, receipts=receipts),
             encoding="utf-8",
         )
         (self.repo / "justfile").write_text(_justfile(recipe_body), encoding="utf-8")
@@ -1041,6 +1240,36 @@ class CheckTests(unittest.TestCase):
         package = self.repo / "pdomain_ocr_cli"
         package.mkdir()
         (package / "changed.py").write_text("x = 1\n", encoding="utf-8")
+
+    def _commit_branch_change(self, relative: str, content: str = "x = 1\n") -> tuple[str, str]:
+        branch = self._git_output("branch", "--show-current")
+        if branch == "master":
+            self._git("checkout", "-b", "feature")
+        target = self.repo / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        self._git("add", relative)
+        self._git("commit", "-m", f"touch {relative}")
+        return self._git_output("rev-parse", "HEAD"), self._git_output(
+            "merge-base", "master", "HEAD"
+        )
+
+    def _install_verifier(self, body: str, *, under_home: bool = False) -> dict[str, str]:
+        if under_home:
+            bindir = self.home / ".local" / "bin"
+            bindir.mkdir(parents=True, exist_ok=True)
+            stub = bindir / "verification-receipt"
+            stub.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+            stub.chmod(0o755)
+            empty = self.scratch / "empty-path"
+            empty.mkdir(exist_ok=True)
+            return {"PATH": str(empty)}
+        bindir = self.scratch / "verifier-bin"
+        bindir.mkdir(exist_ok=True)
+        stub = bindir / "verification-receipt"
+        stub.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+        stub.chmod(0o755)
+        return {"PATH": f"{bindir}:{os.environ.get('PATH', '')}"}
 
     def _event(
         self,
@@ -1085,6 +1314,9 @@ class CheckTests(unittest.TestCase):
         return code, stdout.getvalue(), stderr.getvalue()
 
     def _git(self, *args: str) -> None:
+        _ = self._git_output(*args)
+
+    def _git_output(self, *args: str) -> str:
         git = shutil.which("git")
         if git is None:
             self.fail("git is not on PATH")
@@ -1096,12 +1328,20 @@ class CheckTests(unittest.TestCase):
             text=True,
         )
         assert completed.returncode == 0, completed.stderr
+        return completed.stdout.strip()
 
 
-def _profile(*, mode: str, timeout_seconds: int) -> str:
+def _profile(
+    *,
+    mode: str,
+    timeout_seconds: int,
+    receipts: bool | None = None,
+) -> str:
+    receipts_line = "" if receipts is None else f"receipts = {'true' if receipts else 'false'}\n"
     return (
         'base = "master"\n'
         f'mode = "{mode}"\n'
+        f"{receipts_line}"
         "\n"
         "[deny]\n"
         'hook_paths = [".claude/settings.json", ".codex/hooks.json", '
