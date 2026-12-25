@@ -884,9 +884,7 @@ class CheckTests(unittest.TestCase):
             assert code == 0, (value, out, err)
             assert out == ""
             assert not marker.exists(), (value, err)
-        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
-            encoding="utf-8"
-        )
+        log = self._would_block_log().read_text(encoding="utf-8")
         assert log.count("Would-block") == 2
         assert "UV_PROJECT_ENVIRONMENT" in log
 
@@ -939,9 +937,7 @@ class CheckTests(unittest.TestCase):
         code, out, _err = self._run(self._stop_event())
         assert code == 0
         assert out == ""
-        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
-            encoding="utf-8"
-        )
+        log = self._would_block_log().read_text(encoding="utf-8")
         assert "Would-block" in log
 
     def test_enforce_blocks_then_stops_on_the_third_failure(self) -> None:
@@ -1065,9 +1061,7 @@ class CheckTests(unittest.TestCase):
             "--base",
             base,
         ]
-        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
-            encoding="utf-8"
-        )
+        log = self._would_block_log().read_text(encoding="utf-8")
         assert "Would-block receipt-missing:" in log
 
     def test_receipts_passes_when_verifier_exits_zero(self) -> None:
@@ -1078,7 +1072,7 @@ class CheckTests(unittest.TestCase):
         code, out, _err = self._run(self._stop_event(), env)
         assert code == 0
         assert out == ""
-        log = self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log"
+        log = self._would_block_log()
         assert not log.exists()
 
     def test_receipts_skips_when_disabled_on_base_or_outside_paths(self) -> None:
@@ -1135,9 +1129,7 @@ class CheckTests(unittest.TestCase):
         (self.home / ".local" / "bin" / "verification-receipt").unlink()
         missing = self._run(self._stop_event(), env)
         assert missing[:2] == (0, "")
-        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
-            encoding="utf-8"
-        )
+        log = self._would_block_log().read_text(encoding="utf-8")
         assert "Would-block receipt-missing:" in log
 
     def test_receipts_timeout_blocks_in_enforce(self) -> None:
@@ -1181,9 +1173,7 @@ class CheckTests(unittest.TestCase):
         assert marker.is_file()
         assert code == 0
         assert out == ""
-        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
-            encoding="utf-8"
-        )
+        log = self._would_block_log().read_text(encoding="utf-8")
         assert "Would-block receipt-missing:" in log
 
     def test_receipts_observe_still_logs_after_failing_worktree_recipe(self) -> None:
@@ -1195,9 +1185,7 @@ class CheckTests(unittest.TestCase):
         code, out, _err = self._run(self._stop_event(), env)
         assert code == 0
         assert out == ""
-        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
-            encoding="utf-8"
-        )
+        log = self._would_block_log().read_text(encoding="utf-8")
         assert "Would-block just typecheck failed" in log
         assert "Would-block receipt-missing:" in log
 
@@ -1214,9 +1202,7 @@ class CheckTests(unittest.TestCase):
         code, out, _err = self._run(self._stop_event(), env)
         assert code == 0
         assert out == ""
-        log = (self.home / ".local/state/agent-verify/pdomain-ocr-cli/would-block.log").read_text(
-            encoding="utf-8"
-        )
+        log = self._would_block_log().read_text(encoding="utf-8")
         assert "Would-block receipt-missing: verification-receipt verify failed (exit 127)." in log
 
     def _commit_profile(
@@ -1291,6 +1277,10 @@ class CheckTests(unittest.TestCase):
             "tool_name": tool_name,
             "tool_input": tool_input,
         }
+
+    def _would_block_log(self, state_dir_name: str | None = None) -> Path:
+        target = check._STATE_DIR_NAME if state_dir_name is None else state_dir_name
+        return check.state_dir(self.home, target) / "would-block.log"
 
     def _stop_event(self) -> dict[str, object]:
         return {

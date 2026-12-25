@@ -1878,13 +1878,19 @@ def _clip(text: str) -> str:
     return text[-_OUTPUT_LIMIT:]
 
 
+def state_dir(home: Path, state_dir_name: str = _STATE_DIR_NAME) -> Path:
+    """Return the per-repo agent-verify state directory under ``home``."""
+    return home / ".local" / "state" / "agent-verify" / state_dir_name
+
+
 def _finish(
     event: Mapping[str, object],
     profile: Profile,
     home: Path,
     reason: str,
+    state_dir_name: str = _STATE_DIR_NAME,
 ) -> int:
-    state = home / ".local" / "state" / "agent-verify" / _STATE_DIR_NAME
+    state = state_dir(home, state_dir_name)
     if profile.mode == "observe":
         _append_log(state, reason)
         return 0
