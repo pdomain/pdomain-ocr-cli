@@ -13,9 +13,11 @@ import os
 import shutil
 import subprocess
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest import mock
 
 from agent_verify import check
 from agent_verify.check import handle
@@ -1205,6 +1207,45 @@ class CheckTests(unittest.TestCase):
         log = self._would_block_log().read_text(encoding="utf-8")
         assert "Would-block receipt-missing: verification-receipt verify failed (exit 127)." in log
 
+    def test_would_block_log_resolves_state_dir_without_checker_state_dir(self) -> None:
+        """State dir resolution supports env override, checker.state_dir(), and offline fallback."""
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("AGENT_VERIFY_TEST_STATE_NAME", None)
+            no_attrs = types.SimpleNamespace()
+            assert (
+                self._state_dir(no_attrs)
+                == self.home / ".local" / "state" / "agent-verify" / "pdomain-ocr-cli"
+            )
+
+            with_name = types.SimpleNamespace(_STATE_DIR_NAME="amazon-repo")
+            assert (
+                self._state_dir(with_name)
+                == self.home / ".local" / "state" / "agent-verify" / "amazon-repo"
+            )
+
+            with_fn = types.SimpleNamespace(
+                state_dir=lambda home: home / "custom-state" / "from-fn"
+            )
+            assert self._state_dir(with_fn) == self.home / "custom-state" / "from-fn"
+
+        with mock.patch.dict(os.environ, {"AGENT_VERIFY_TEST_STATE_NAME": "env-override"}):
+            with_fn = types.SimpleNamespace(
+                state_dir=lambda home: home / "custom-state" / "from-fn"
+            )
+            assert (
+                self._state_dir(with_fn)
+                == self.home / ".local" / "state" / "agent-verify" / "env-override"
+            )
+            assert (
+                self._would_block_log()
+                == self.home
+                / ".local"
+                / "state"
+                / "agent-verify"
+                / "env-override"
+                / "would-block.log"
+            )
+
     def _commit_profile(
         self,
         *,
@@ -1278,9 +1319,25 @@ class CheckTests(unittest.TestCase):
             "tool_input": tool_input,
         }
 
+    def _state_dir(self, checker: object = check, state_dir_name: str | None = None) -> Path:
+        explicit_name = (
+            state_dir_name
+            if state_dir_name is not None
+            else os.environ.get("AGENT_VERIFY_TEST_STATE_NAME")
+        )
+        if explicit_name:
+            return self.home / ".local" / "state" / "agent-verify" / explicit_name
+        state_dir_fn = getattr(checker, "state_dir", None)
+        if callable(state_dir_fn):
+            resolved = state_dir_fn(self.home)
+            if isinstance(resolved, Path):
+                return resolved
+        default_name = getattr(checker, "_STATE_DIR_NAME", "pdomain-ocr-cli")
+        name = default_name if isinstance(default_name, str) and default_name else "pdomain-ocr-cli"
+        return self.home / ".local" / "state" / "agent-verify" / name
+
     def _would_block_log(self, state_dir_name: str | None = None) -> Path:
-        target = check._STATE_DIR_NAME if state_dir_name is None else state_dir_name
-        return check.state_dir(self.home, target) / "would-block.log"
+        return self._state_dir(check, state_dir_name) / "would-block.log"
 
     def _stop_event(self) -> dict[str, object]:
         return {
