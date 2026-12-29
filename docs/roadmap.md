@@ -3,7 +3,7 @@ kind: plan
 status: active
 owner: CT
 created: 2026-05-19
-last_verified: 2026-11-13
+last_verified: 2026-12-29
 disposition: Standing roadmap for CLI-owned work.
 ---
 
@@ -17,7 +17,7 @@ disposition: Standing roadmap for CLI-owned work.
 - **Status:** active
 - **Read when:** deciding what to work on next in `pdomain-ocr-cli`.
 - **Search terms:** roadmap, backlog, now next later, open priorities, shared installer, text normalization, batch rotation
-- **Last verified:** 2026-11-13
+- **Last verified:** 2026-12-29
 
 This is the only backlog for work this repository owns.
 
@@ -72,7 +72,8 @@ Python 3.11 through 3.13.
 Hatchling `1.33.0` and hatch-vcs `0.5.0` build the package.
 
 Runtime dependencies are `pdomain-book-tools>=0.31.3,<0.32`,
-`pdomain-book-contracts`, `pdomain-ops`, `huggingface_hub`, and `pillow`.
+`pdomain-book-contracts>=0.3.1,<1`, `pdomain-ops>=0.12.8,<1`,
+`huggingface_hub`, and `pillow`.
 
 Development uses `uv`, pytest, Ruff, and basedpyright.
 
@@ -92,17 +93,25 @@ Where a feature is a thin pass-through, the library work is tracked in
 
 ## Remaining work
 
-- **Planned.** Verify CLI installation, file and folder OCR, and compute
-  detection on hosted macOS. Capture the CLI installer and OCR Simple GUI
-  windows. [Implementation plan](plans/2026-11-24-macos-verifier.md).
+- **Bug.** Build the release files before pushing the tag. Today a failed
+  build leaves a public tag with no files.
+  [Issue](issues/2026-12-29-release-tags-before-it-builds.md).
+- **Built, not run.** The macOS verifier workflow has its CLI and setup app
+  jobs (`6af580b`). GitHub shows no run of it as of 2026-12-29. Run it, then
+  capture the OCR Simple GUI window.
+  [Implementation plan](plans/2026-11-24-macos-verifier.md).
 - **Planned.** Verify missing macOS installer and uninstaller routes
   independently of the product smoke tests.
   [macOS route plan](plans/2026-11-24-macos-install-routes.md).
-- **Planned.** Run product smoke tests and dedicated install and removal
-  checks for both tools on local Windows and Linux.
+- **Partly done.** Run product smoke tests and dedicated install and removal
+  checks for both tools on local Windows and Linux. Many Windows routes ran on
+  a local guest on 2026-11-24 and 2026-11-25, with v0.10.0. The shared scripts
+  named in the plans do not exist yet. v0.11.0 was tested on Linux only.
   [Windows plan](plans/2026-11-24-windows-verifier.md) ·
   [Linux plan](plans/2026-11-24-linux-verifier.md).
-- **Planned.** Verify and package the native Windows CLI setup executable.
+- **Built, not shipped.** The Windows CLI setup executable builds and passed
+  native install and removal runs with v0.10.0. No release includes it. Finish
+  the remaining checks, then decide on signing and release.
   [Windows CLI setup plan](plans/2026-11-24-windows-cli-setup.md).
 - **Next:** benchmark `--batch-pages` on representative scans. Compare
   throughput, peak memory, and OCR output as the number of pages per
@@ -169,6 +178,10 @@ Do not start a repository for any of these:
 
 ## Shipped
 
+v0.11.0 was released on 2026-12-29 and is on the pip index. It carries the
+renamed options, grouped `--help`, and `pdomain-ocr uninstall`. Many old option
+names were removed with no aliases.
+
 Current behavior, with evidence, lives in these docs:
 
 - The CLI takes page paths directly. Layout weights can come from an existing
@@ -201,6 +214,7 @@ Current behavior, with evidence, lives in these docs:
 - Whether the glyph map belongs in `pdomain-book-contracts`, as this
   roadmap recommends, or in `pdomain-book-tools`, as D-025 and the spec say.
 - Whether to build the shared installer repository above.
+- Whether to sign the Windows and macOS setup apps and add them to releases.
 - Whether
   [`docs/decisions/type-suppressions.md`](decisions/type-suppressions.md)
   stays a decision record beside the lint inventory in

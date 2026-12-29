@@ -2,7 +2,7 @@
 Status: active
 Owner: CT
 Created: 2026-07-13
-Last verified: 2026-11-13
+Last verified: 2026-12-29
 Kind: context
 ---
 
@@ -28,7 +28,8 @@ Kind: context
 
 ## Deferred work
 
-The [roadmap](../roadmap.md) puts `--batch-pages` benchmarking next.
+The [roadmap](../roadmap.md) lists the open platform checks and
+`--batch-pages` benchmarking.
 Long-s and ligature normalization waits for a shared API. The batch path reads
 `page.ocr_rotation_degrees`. Quote and dash cleanup calls
 `pdomain-book-contracts`.
@@ -73,6 +74,7 @@ list are not scheduled. Git history keeps the review text.
 Governed reports under [`docs/issues/`](../issues/README.md) (GitHub tracker empty):
 
 - [Deferred normalize-output](../issues/2026-07-19-normalize-output-flag-deferred.md) (Blocked)
+- [Release script pushes the tag before it builds](../issues/2026-12-29-release-tags-before-it-builds.md) (Open)
 
 Standing priority order remains in [`docs/roadmap.md`](../roadmap.md).
 
@@ -85,6 +87,8 @@ Standing priority order remains in [`docs/roadmap.md`](../roadmap.md).
   `pdomain-book-tools`.
 - Decide whether to build the shared installer repository named on the
   roadmap. The roadmap lists the repositories that carry installer copies.
+- Decide whether to sign the Windows and macOS setup apps and add them to
+  releases. v0.10.0 and v0.11.0 hold only the wheel and source archive.
 - Decide whether `docs/decisions/type-suppressions.md` should remain a
   separate decision record or be consolidated into
   [`docs/conventions/lint-deviations.md`](../conventions/lint-deviations.md).
@@ -119,7 +123,7 @@ A standard-user run on Windows PowerShell 5.1 passed, including recovery
 from an old runtime. The [Windows proof](../research/2026-11-13-windows-installer-proof.md)
 also records a UAC cancellation with the runtime missing. The restart path
 remains unverified on Windows.
-The four owner choices above remain unresolved. Their sources are the
+The first four owner choices were already open at that pass. Their sources are the
 [normalization spec](../specs/2026-07-21-normalize-output-design.md),
 [deferred issue](../issues/2026-07-19-normalize-output-flag-deferred.md),
 [roadmap owner choices](../roadmap.md), and

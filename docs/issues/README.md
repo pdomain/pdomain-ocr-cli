@@ -2,7 +2,7 @@
 Status: active
 Owner: CT
 Created: 2026-07-19
-Last verified: 2026-11-07
+Last verified: 2026-12-29
 Kind: process
 Level: I1
 ---
@@ -14,7 +14,7 @@ Level: I1
 - **Kind:** process
 - **Status:** active
 - **Level:** I1
-- **Last verified:** 2026-11-07
+- **Last verified:** 2026-12-29
 - **Read when:** filing a bug / defect / investigation report, or looking up an
   open issue's status, evidence, or resolution.
 - **Search terms:** issues folder, bug report, defect report, issue template,
@@ -82,6 +82,7 @@ Lead with the **smallest decisive evidence**, separate **observation** from
 ## Open issues
 
 - [Deferred: --normalize-output flag after upstream glyph map](2026-07-19-normalize-output-flag-deferred.md): waits on a shared glyph-normalization contract and the owner's package choice
+- [The release script pushes the tag before it builds](2026-12-29-release-tags-before-it-builds.md): a failed build leaves a public tag with no files
 
 Resolved reports are deleted, so this index tracks open work only. Past
 resolutions live in the `docs/context/decisions.md` tombstones and in git

@@ -3,12 +3,17 @@ kind: plan
 status: draft
 owner: CT
 created: 2026-11-24
-last_verified: 2026-11-24
+last_verified: 2026-12-29
 ---
 
 # macOS Install and Uninstall Route Coverage Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+## Progress as of 2026-12-29
+
+Not started. `.github/workflows/macos-install-routes.yml` and
+`scripts/macos-verify-no-tools.sh` do not exist.
 
 ## Goal
 

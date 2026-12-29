@@ -2,7 +2,7 @@
 Status: active
 Owner: CT
 Created: 2026-07-13
-Last verified: 2026-11-15
+Last verified: 2026-12-29
 Kind: context
 ---
 
@@ -18,7 +18,13 @@ Kind: context
 ## What matters now
 
 See the [latest stable release](https://github.com/pdomain/pdomain-ocr-cli/releases/latest)
-for the current version and download links.
+for the current version and download links. v0.11.0 was released on 2026-12-29
+from `058107d` and is on the pip index. The public `install.sh` installed it in
+an isolated Linux prefix and it read one real scan. It was tested on Linux with
+Python 3.11, 3.12 and 3.13. It was not retested on macOS or Windows.
+
+v0.11.0 renamed many options and kept no aliases. It added
+`pdomain-ocr uninstall`, which has a `--preview` mode.
 
 This checkout supports confirmed upgrades of uv tool installations with
 `pdomain-ocr update`. The updater verifies the new installation and can
@@ -59,16 +65,21 @@ record provenance. See the [issue cutover decision](../decisions/2026-07-19-gith
 
 ## In-flight work
 
-The next item on the [roadmap](../roadmap.md) is benchmarking
-`--batch-pages`. Long-s and ligature normalization waits for a shared API.
+The [roadmap](../roadmap.md) lists one release-script bug, the unfinished
+platform checks, and benchmarking `--batch-pages`. Long-s and ligature normalization waits for a shared API.
 Quote and dash cleanup uses `pdomain-book-contracts`. The batch path reads
 `page.ocr_rotation_degrees` from `pdomain-ops`. The spec-review handoff is
 [retired](../decisions/2026-11-13-spec-followups-handoff-retirement.md). The
-[intent map](intent-map.md) records the four remaining owner decisions.
+[intent map](intent-map.md) records the open owner decisions.
 
 GitHub hosts manual macOS and Windows install tests of the latest published
 release. Start them with `just mac-test` and `just win-test`. Run releases
-locally with `just release-{patch,minor,major}`.
+locally with `just release-{patch,minor,major}`. The last runs of both install
+tests passed on 2026-11-16 at `52e4da9`. The macOS verifier workflow has not
+been run.
+
+The Windows and macOS setup apps build from `installer/`. No release includes
+them.
 
 Agent Verify reads its policy from `master`. Commit `e122480` switched it
 to enforce mode. The Stop check runs `just typecheck` for changes under
@@ -76,7 +87,8 @@ to enforce mode. The Stop check runs `just typecheck` for changes under
 
 ## Test state
 
-The reorganized suite collects 958 cases across six subsystem folders.
+The suite collects 973 cases at `058107d`, counted on 2026-12-29. The counts
+below are from the 2026-11-23 reorganization, when it collected 958.
 Lockfile-only CI passes 922 cases at 100% branch coverage. The 15 real-model
 cases pass offline in a separate run. The other 21 cases require the optional
 model registry and pass with the compatible `pdomain-ops` checkout.
@@ -155,6 +167,15 @@ if the wheel smoke fails with `Disk quota exceeded`.
 
 ## Risks
 
+`agent-practice-sprawl check --strict` reported 3 failures and 28 warnings on
+2026-12-29. It runs in observe mode, so they do not block. The failures are no
+pytest timeout, `remove_cli_tool` in `installer/macos/setup-worker.sh`
+(complexity 36, limit 30), and `parse_args` in `pdomain_ocr_cli/_cli_args.py`
+(240 lines, limit 200).
+
+The release script pushes the tag
+[before it builds](../issues/2026-12-29-release-tags-before-it-builds.md).
+
 Predictor batch-size defaults now live upstream. Benchmarking and any CLI
 exposure stay on the roadmap.
 
@@ -165,4 +186,4 @@ The runtime installer's restart-required exit codes, 3010 and 1641, have
 only run against fakes. The proof VM was left with UAC on.
 
 Open governed reports live under [`docs/issues/`](../issues/README.md)
-(1 active); see intent-map Open issues.
+(2 active); see intent-map Open issues.

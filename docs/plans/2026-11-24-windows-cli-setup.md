@@ -3,10 +3,24 @@ kind: plan
 status: draft
 owner: CT
 created: 2026-11-24
-last_verified: 2026-11-24
+last_verified: 2026-12-29
 ---
 
 # Windows CLI Setup Executable Plan
+
+## Progress as of 2026-12-29
+
+The setup app and its test script exist: `installer/windows/` and
+`scripts/windows_native_acceptance.ps1` (`d4d66ba` to `eee1c15`). Runs on a
+Windows guest on 2026-11-24 and 2026-11-25 passed with v0.10.0. They covered
+install, cancel, default removal, removal of owned uv files, and installing and
+removing the Visual C++ runtime. The recorded results say `elevated: true`, so
+the standard-user check is still open. No release includes the setup app. The
+boxes were not matched one by one to the results.
+
+The results are outside git, on omarchy-main, in
+`/mnt/work/projects/pdomain/.artifacts/ocr-cli-dist-evidence-20261229`. Start with
+`windows-install-uninstall-evidence/index.html`.
 
 ## Goal
 

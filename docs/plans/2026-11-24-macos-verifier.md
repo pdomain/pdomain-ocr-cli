@@ -3,12 +3,20 @@ kind: plan
 status: draft
 owner: CT
 created: 2026-11-24
-last_verified: 2026-11-24
+last_verified: 2026-12-29
 ---
 
 # macOS Installer and Setup App Verification Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+## Progress as of 2026-12-29
+
+Tasks 1 and 2 are written: `.github/workflows/macos-verifier.yml`,
+`scripts/macos-verify.sh`, `scripts/macos-cli-setup-acceptance.sh`, and the
+test project in `installer/macos/ui-tests/` (`6af580b`). GitHub shows no run
+of the workflow, so nothing is accepted yet. The boxes stay open until a run
+passes. Task 3 belongs to the GUI repo and was not checked here.
 
 ## Goal
 
@@ -35,7 +43,7 @@ and XCUITest.
 
 ## Global Constraints
 
-- Start from `697b99a` or its descendant. Use the free standard `macos-26`
+- Start from `47ab564` or its descendant. Use the free standard `macos-26`
   runner on this public repo.
 - Use `workflow_dispatch`, `contents: read`, and the checkout and upload
   action pins from `.github/workflows/macos-install.yml`.

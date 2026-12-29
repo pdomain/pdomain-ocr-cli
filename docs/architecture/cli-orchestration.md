@@ -271,7 +271,7 @@ now lives in `tests/cli/test_main_illustrations.py`. The rotation test
 `tests/ocr/test_upright_layout.py`. The worktree baseline at `10cbac7` passed
 `just test` with 522 tests, 16 skipped, and 100% configured coverage.
 
-At `bb50564`, the layout source change passed `just ci` with 915 tests and
+At `bcecba2`, the layout source change passed `just ci` with 915 tests and
 100% configured coverage. `tests/cli/test_parse_args.py` covers incompatible
 source flags and invalid paths. `tests/ocr/test_runtime.py` covers source-specific
 loader options and paths that disappear during startup. An offline CPU run

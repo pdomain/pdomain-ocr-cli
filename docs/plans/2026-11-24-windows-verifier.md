@@ -3,12 +3,19 @@ kind: plan
 status: draft
 owner: CT
 created: 2026-11-24
-last_verified: 2026-11-24
+last_verified: 2026-12-29
 ---
 
 # Local Windows CLI and GUI Verification Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+## Progress as of 2026-12-29
+
+`scripts/windows-verify.ps1` does not exist. Many of the routes were run by
+hand on a Windows guest on 2026-11-24 and 2026-11-25, with v0.10.0. The
+[setup plan](2026-11-24-windows-cli-setup.md) says where the results are.
+The boxes were not matched one by one to them.
 
 ## Goal
 

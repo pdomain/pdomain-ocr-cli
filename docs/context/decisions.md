@@ -548,7 +548,7 @@ normalize-output spec, plan, and issue stay, because that flag is not built.
 ### 2026-11-22 — OCR CLI update recovery plan and handoff retired
 
 - **Old path:** `docs/plans/2026-11-21-cli-update-recovery.md`.
-- **Outcome:** Implemented in `afd7eb6`. Staging uses a relocatable
+- **Outcome:** Implemented in `dca2912`. Staging uses a relocatable
   environment. The activation worker holds the live uv lock during
   verification and recovery. The launcher stays in its original location.
 - **Current behavior:** [Installation and updates](../architecture/installation-and-updates.md).
@@ -578,3 +578,17 @@ Commit `e122480` enabled enforcement. The [current Agent Verify profile](../../a
 uses `typecheck` for Python source changes and keeps `ci` as the outer gate.
 The [archived handoff](../_archive/handoff/2026-11-19-141852-observe-mode-agent-verify.md)
 records the earlier observe-mode setup.
+
+### 2026-12-29 Commit hashes changed by a history rewrite
+
+Older documents name commits from before the rewrite. The live docs now use the
+new hashes. The archived handoffs keep the old ones.
+
+| Old | New |
+| --- | --- |
+| `083f68e` | `84c263b` |
+| `57c396d` | `8d6ea04` |
+| `697b99a` | `47ab564` |
+| `afd7eb6` | `dca2912` |
+| `bb50564` | `bcecba2` |
+| `e564447` | `1a4039c` |

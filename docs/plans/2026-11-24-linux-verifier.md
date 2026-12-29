@@ -3,12 +3,17 @@ kind: plan
 status: draft
 owner: CT
 created: 2026-11-24
-last_verified: 2026-11-24
+last_verified: 2026-12-29
 ---
 
 # Local Linux CLI and GUI Verification Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+## Progress as of 2026-12-29
+
+Not started. `scripts/linux-verify.sh` does not exist. The public `install.sh`
+was checked once with v0.11.0, in an isolated prefix with one real scan.
 
 ## Goal
 
