@@ -293,6 +293,7 @@ ci:
     just --quiet setup pre-commit-check lint-check typecheck coverage build wheel-smoke docs
     # agent-practice-sprawl takes variadic arguments, so it must not share a line with other recipes.
     just --quiet agent-practice-sprawl --strict
+    just --quiet perf
 
 # Same full gate as ci.
 check:
@@ -313,6 +314,13 @@ agent-practice-sprawl *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
     exec agent-practice-sprawl check --no-update "$@"
+
+# Check deterministic performance budgets against the Agent Practice Sprawl baseline.
+perf *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -n "${AI:-}" ]]; then exec just --quiet -- _ai perf "$@"; fi
+    exec agent-practice-sprawl perf --no-update "$@"
 
 ci-slow:
     #!/usr/bin/env bash

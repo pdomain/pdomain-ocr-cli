@@ -1,5 +1,6 @@
 {
   "graph_rule": 1,
+  "identity_origin": "128d89a251ec46601bde793b7a35f24fbae10ec9",
   "sections": {
     "arch-api-break": {},
     "arch-crossing": {},
@@ -181,6 +182,26 @@
     "module-surface": {
       "pdomain_ocr_cli._ocr::export": {
         "value": 15
+      }
+    },
+    "perf": {
+      "batch-processing-work.batch.ocr_batches": {
+        "value": 3
+      },
+      "batch-processing-work.batch.pages_processed": {
+        "value": 12
+      },
+      "batch-processing-work.decode.calls": {
+        "value": 12
+      },
+      "batch-processing-work.decode.header_probes": {
+        "value": 12
+      },
+      "batch-processing-work.decode.imdecode_calls": {
+        "value": 12
+      },
+      "batch-processing-work.stale.dir_scans": {
+        "value": 1
       }
     },
     "reimplementation": {

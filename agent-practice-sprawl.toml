@@ -76,3 +76,9 @@ name = "unassigned"
 paths = []
 budget_lines = 601
 reason = "Set by agent-practice-sprawl init 2026-12-02: current size plus 15%. Owner to review."
+
+[[perf]]
+name = "batch-processing-work"
+kind = "count"
+command = ["uv", "run", "python", "-B", "-m", "tests.perf.batch_processing_work"]
+reason = "Batch OCR planning, image decoding, stale-output scanning, and chunked dispatch stay bounded per page and per batch"
