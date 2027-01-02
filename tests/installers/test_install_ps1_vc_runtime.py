@@ -9,6 +9,7 @@ Windows branches run on any pwsh host.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import struct
@@ -20,23 +21,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.installers._pwsh_host import run_pwsh_file
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
 INSTALLER = Path(__file__).resolve().parents[2] / "install.ps1"
-
-LOAD_FUNCTIONS = f"""
-$ErrorActionPreference = "Stop"
-$InstallerAst = [System.Management.Automation.Language.Parser]::ParseFile(
-    '{INSTALLER}', [ref]$null, [ref]$null)
-$Definitions = $InstallerAst.FindAll({{
-    param($Node)
-    $Node -is [System.Management.Automation.Language.FunctionDefinitionAst]
-}}, $false)
-foreach ($Definition in $Definitions) {{
-    . ([scriptblock]::Create($Definition.Extent.Text))
-}}
-"""
 
 # Root of the real vc_redist.x64.exe 14.52.37029 chain, read on 2026-11-13.
 MICROSOFT_ROOT_2011 = "8F43288AD272F3103B6FB1428485EA3014C0BCFE"
@@ -48,14 +38,8 @@ MICROSOFT_SIGNER = (
 
 def _pwsh(body: str, tmp_path: Path) -> subprocess.CompletedProcess[str]:
     script = tmp_path / "case.ps1"
-    _ = script.write_text(LOAD_FUNCTIONS + body, encoding="utf-8")
-    return subprocess.run(
-        ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(script)],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=tmp_path,
-    )
+    _ = script.write_text('$ErrorActionPreference = "Stop"\n' + body, encoding="utf-8")
+    return run_pwsh_file(script, cwd=tmp_path, preload_installer=True)
 
 
 def _pe_bytes(major: int, minor: int) -> bytes:
@@ -160,21 +144,11 @@ def test_windows_uninstall_releases_claim_after_receipt_removal(
         '"Version":"14.44.35211.0","UninstallPath":"C:/Package Cache/VC_redist.x64.exe"}'
     )
     monkeypatch.setenv("TEST_REGISTRATION_FILE", str(registration))
-    _ = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            """
-import os
-from pathlib import Path
-from pdomain_ops.suite.components import ComponentRegistry
-from pdomain_ops.suite.runtime_components import RuntimeRegistration, record_runtime_use
-record = RuntimeRegistration.from_json(Path(os.environ["TEST_REGISTRATION_FILE"]).read_text())
-assert record_runtime_use(ComponentRegistry(), "pdomain-ocr-cli", record, installed_here=True)
-""",
-        ],
-        check=True,
-    )
+    from pdomain_ops.suite.components import ComponentRegistry
+    from pdomain_ops.suite.runtime_components import RuntimeRegistration, record_runtime_use
+
+    record = RuntimeRegistration.from_json(registration.read_text(encoding="utf-8"))
+    assert record_runtime_use(ComponentRegistry(), "pdomain-ocr-cli", record, installed_here=True)
     selection = "-RuntimePackage (Get-VcRuntimeRegistration)" if remove_runtime else ""
     result = _pwsh(
         f"""
@@ -266,26 +240,16 @@ else:
         "UV_TOOL_BIN_DIR": str(tmp_path / "bin"),
     }.items():
         monkeypatch.setenv(key, value)
-    _ = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            """
-import sys
-from pathlib import Path
-from pdomain_ops.suite.components import ComponentProbe, ComponentRegistry
-from pdomain_ops.suite.python_components import managed_python_from_executable
-item = managed_python_from_executable(Path(sys.argv[1]), Path(sys.argv[2]))
-assert item is not None
-assert ComponentRegistry().record_created(
-    "pdomain-ocr-cli", "installer",
-    ComponentProbe("python", item.identity, item.fingerprint), item.fingerprint(),
-)
-""",
-            str(root),
-            str(interpreter),
-        ],
-        check=True,
+    from pdomain_ops.suite.components import ComponentProbe, ComponentRegistry
+    from pdomain_ops.suite.python_components import managed_python_from_executable
+
+    item = managed_python_from_executable(root, interpreter)
+    assert item is not None
+    assert ComponentRegistry().record_created(
+        "pdomain-ocr-cli",
+        "installer",
+        ComponentProbe("python", item.identity, item.fingerprint),
+        item.fingerprint(),
     )
     result = _pwsh(
         f"""
@@ -327,37 +291,24 @@ Register-VcRuntimeClaim -EnvironmentPath '{tmp_path}'
     result = _pwsh(script, tmp_path)
     assert result.returncode == 0, result.stderr
     assert not registry.exists()
-    _ = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            """
-import json
-from pdomain_ops.suite.components import ComponentProbe, ComponentRegistry
-package = dict(PackageId="11111111-1111-1111-1111-111111111111", Version="14.44.35211.0",
-               Architecture="x64", UninstallPath="C:/Package Cache/VC_redist.x64.exe")
-stamp = json.dumps(package, sort_keys=True, separators=(",", ":"))
-probe = ComponentProbe("vc-runtime", "x64:11111111-1111-1111-1111-111111111111", lambda: stamp)
-assert ComponentRegistry().record_created("pdomain-ocr-simple-gui", "installer", probe, stamp)
-""",
-        ],
-        check=True,
-    )
+    from pdomain_ops.suite.components import ComponentProbe, ComponentRegistry
+
+    package = {
+        "PackageId": "11111111-1111-1111-1111-111111111111",
+        "Version": "14.44.35211.0",
+        "Architecture": "x64",
+        "UninstallPath": "C:/Package Cache/VC_redist.x64.exe",
+    }
+    stamp = json.dumps(package, sort_keys=True, separators=(",", ":"))
+    probe = ComponentProbe("vc-runtime", "x64:11111111-1111-1111-1111-111111111111", lambda: stamp)
+    assert ComponentRegistry().record_created("pdomain-ocr-simple-gui", "installer", probe, stamp)
     result = _pwsh(script, tmp_path)
     assert result.returncode == 0, result.stderr
     record = registry.read_text()
     assert '"installed_by": "pdomain-ocr-simple-gui"' in record
     assert '"pdomain-ocr-cli"' in record
     assert "VC_redist.x64.exe" not in result.stdout
-    _ = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from pdomain_ops.suite.components import ComponentRegistry; "
-            "ComponentRegistry().release('pdomain-ocr-simple-gui')",
-        ],
-        check=True,
-    )
+    ComponentRegistry().release("pdomain-ocr-simple-gui")
     final = _pwsh(script, tmp_path)
     assert final.returncode == 0, final.stderr
     assert final.stdout.strip() == "C:/Package Cache/VC_redist.x64.exe"
@@ -384,24 +335,16 @@ def test_windows_setup_claims_only_known_uv(
     initial = _pwsh(script, tmp_path)
     assert initial.returncode == 0, initial.stdout + initial.stderr
     assert not registry.exists()
-    _ = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            """
-import sys
-from pathlib import Path
-from pdomain_ops.suite.component_files import ComponentFile
-from pdomain_ops.suite.components import ComponentProbe, ComponentRegistry
-item = ComponentFile(Path(sys.argv[1]))
-stamp = item.fingerprint()
-assert ComponentRegistry().record_created(
-    "pdomain-ocr-simple-gui", "installer", ComponentProbe("uv", item.identity, item.fingerprint), stamp,
-)
-""",
-            str(uv),
-        ],
-        check=True,
+    from pdomain_ops.suite.component_files import ComponentFile
+    from pdomain_ops.suite.components import ComponentProbe, ComponentRegistry
+
+    item = ComponentFile(uv)
+    stamp = item.fingerprint()
+    assert ComponentRegistry().record_created(
+        "pdomain-ocr-simple-gui",
+        "installer",
+        ComponentProbe("uv", item.identity, item.fingerprint),
+        stamp,
     )
     reused = _pwsh(script, tmp_path)
     assert reused.returncode == 0, reused.stdout + reused.stderr
@@ -474,31 +417,21 @@ else:
     monkeypatch.setenv("TEST_TOOLS", str(tools))
     monkeypatch.setenv("PD_SUITE_DATA_DIR", str(tmp_path / "suite"))
     monkeypatch.setenv("HF_HUB_CACHE", str(cache))
-    _ = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            """
-import sys
-from pathlib import Path
-from pdomain_ops.suite.component_files import ComponentFile
-from pdomain_ops.suite.components import ComponentProbe, ComponentRegistry
-from pdomain_ops.suite.model_components import ModelCacheEntry
-registry = ComponentRegistry()
-uv, cache = map(Path, sys.argv[1:3])
-entries = (("uv", ComponentFile(uv)), ("model", ModelCacheEntry(cache, "org/ocr", sys.argv[3], "cache.pt")))
-for kind, item in entries:
-    assert registry.record_created(
-        "pdomain-ocr-cli", "installer", ComponentProbe(kind, item.identity, item.fingerprint),
-        item.fingerprint(),
-    )
-""",
-            str(uv),
-            str(cache),
-            revision,
-        ],
-        check=True,
-    )
+    from pdomain_ops.suite.component_files import ComponentFile
+    from pdomain_ops.suite.components import ComponentProbe, ComponentRegistry
+    from pdomain_ops.suite.model_components import ModelCacheEntry
+
+    registry = ComponentRegistry()
+    for kind, item in (
+        ("uv", ComponentFile(uv)),
+        ("model", ModelCacheEntry(cache, "org/ocr", revision, "cache.pt")),
+    ):
+        assert registry.record_created(
+            "pdomain-ocr-cli",
+            "installer",
+            ComponentProbe(kind, item.identity, item.fingerprint),
+            item.fingerprint(),
+        )
     confirmation = "'NO'" if case == "cancel" else "'REMOVE'"
     change = ""
     if case == "changed":

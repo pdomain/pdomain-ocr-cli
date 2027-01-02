@@ -7,20 +7,28 @@ provide it.
 
 from __future__ import annotations
 
-import subprocess
+import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+from tests.installers._pwsh_host import run_pwsh_file
+
+if TYPE_CHECKING:
+    import subprocess
 
 LIB = Path(__file__).parents[2] / "scripts" / "install-cuda-detect.ps1"
 
 
-def _pwsh(body: str) -> subprocess.CompletedProcess:
+def _pwsh(body: str) -> subprocess.CompletedProcess[str]:
     script = f". '{LIB}'\n{body}"
-    return subprocess.run(
-        ["pwsh", "-NoProfile", "-NonInteractive", "-Command", script],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        script_file = tmp_path / "case.ps1"
+        _ = script_file.write_text(script, encoding="utf-8")
+        result = run_pwsh_file(script_file, cwd=tmp_path)
+    if result.returncode != 0:
+        raise AssertionError(f"pwsh failed ({result.returncode}): {result.stderr}")
+    return result
 
 
 def test_get_cuda_version_env_override():

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.installers._pwsh_host import run_pwsh_file
+
 REPO = Path(__file__).resolve().parents[2]
 
 # The fake Invoke-WebRequest below writes exactly these bytes (no trailing
@@ -181,16 +183,18 @@ $InstallerText = @'
     env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
     env["PD_OCR_INSTALL_PYTHON"] = "3.12"
     _ = env.pop("CUDA_VERSION", None)
-    preexec_fn = (lambda: os.umask(umask)) if umask is not None else None
-    result = subprocess.run(
-        ["pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(harness)],
-        cwd=tmp_path,
-        env=env,
-        text=True,
-        capture_output=True,
-        check=False,
-        preexec_fn=preexec_fn,
-    )
+    if umask is None:
+        result = run_pwsh_file(harness, cwd=tmp_path, env=env)
+    else:
+        result = subprocess.run(
+            ["pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(harness)],
+            cwd=tmp_path,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+            preexec_fn=lambda: os.umask(umask),
+        )
     return result, uv_log, perm_log
 
 
