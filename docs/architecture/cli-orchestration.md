@@ -165,7 +165,7 @@ reaches users without a CLI release, and a new 0.x minor does not. The build bac
 pinned exactly at `hatchling==1.33.0` and `hatch-vcs==0.5.0`.
 `tests/tooling/test_dependency_metadata.py` enforces both rules, including every
 optional extra. It parses each requirement, so an environment marker cannot
-stand in for a version cap. `pillow` is `>=11.0,<13`. `pdomain-book-contracts`
+stand in for a version cap. `pillow` is `>=11.0,<14`. `pdomain-book-contracts`
 and `pdomain-ops` are `0.x` packages capped at `<1`. Those three ranges are
 wider than one next-major step. No decision records why.
 
