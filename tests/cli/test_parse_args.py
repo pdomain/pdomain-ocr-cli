@@ -400,3 +400,13 @@ def test_batch_pages_rejects_non_positive_values(bad, capsys):
 
     err = capsys.readouterr().err
     assert "positive integer" in err
+
+
+def test_version_flag_prints_installed_version(capsys: pytest.CaptureFixture[str]) -> None:
+    from pdomain_ocr_cli._updates._update_check import VERSION
+
+    with _argv("--version"), pytest.raises(SystemExit) as exc:
+        parse_args()
+
+    assert exc.value.code == 0
+    assert capsys.readouterr().out == f"pdomain-ocr {VERSION}\n"

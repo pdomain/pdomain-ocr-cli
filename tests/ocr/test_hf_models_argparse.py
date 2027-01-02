@@ -167,3 +167,33 @@ def test_resolve_hf_layout_source_uses_latest(
         None,
         "owner/model@latest",
     )
+
+
+def test_lazy_hf_delegates_and_constants(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from pdomain_ocr_cli import ocr_to_txt
+
+    calls: list[tuple[str, object]] = []
+    fake_hf = SimpleNamespace(
+        hf_download=lambda *a, **kw: calls.append(("hf_download", (a, kw))) or Path("dl"),
+        silence_transformers_load_chatter=lambda *a, **kw: calls.append(("silence", (a, kw))),
+        suppress_hf_unauth_warning=lambda: calls.append(("suppress", None)),
+        resolve_ocr_models=lambda **kw: (
+            calls.append(("resolve_ocr", kw)) or (Path("d.pt"), Path("r.pt"))
+        ),
+    )
+    monkeypatch.setattr(_hf_models, "_load_hf_module", lambda: fake_hf)
+
+    assert _hf_models.short_revision("a" * 40) == "aaaaaaaa"
+    assert _hf_models.hf_download("repo", "file") == Path("dl")
+    _hf_models.silence_transformers_load_chatter()
+    _hf_models.suppress_hf_unauth_warning()
+    assert _hf_models._resolve_ocr_models_kwargs(repo="r") == (Path("d.pt"), Path("r.pt"))
+    assert [name for name, _ in calls] == ["hf_download", "silence", "suppress", "resolve_ocr"]
+
+    missing = "definitely_missing_attr"
+    with pytest.raises(AttributeError):
+        _ = getattr(_hf_models, missing)
+    with pytest.raises(AttributeError):
+        _ = getattr(ocr_to_txt, missing)

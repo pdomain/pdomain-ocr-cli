@@ -21,6 +21,12 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
     _ModelFileFetcher = Callable[[str, str, str | None], Path]
+    _HF: _PdBookToolsHfModule
+    hf_download: Callable[..., object]
+    silence_transformers_load_chatter: Callable[..., object]
+    suppress_hf_unauth_warning: Callable[[], AbstractContextManager[None]]
+    _resolve_layout_source_kwargs: Callable[[str], tuple[str | None, str | None, str]]
+    _resolve_ocr_models_kwargs: Callable[..., tuple[Path, Path]]
 
 _Result = TypeVar("_Result")
 
@@ -98,7 +104,10 @@ def _prepare_remote_files(
             print(f"Downloading missing {label} model files...", flush=True)  # noqa: T201
         if fetch is None:
             return download()
-        with suppress_hf_unauth_warning():
+        suppress = cast(
+            "Callable[[], AbstractContextManager[None]]", _hf_attr("suppress_hf_unauth_warning")
+        )
+        with suppress():
             return guarded_download(fetch)
 
     return _track_download(repo, revision, required + sidecars, prepare)
@@ -188,19 +197,51 @@ class _PdBookToolsHfModule(Protocol):
     def suppress_hf_unauth_warning(self) -> AbstractContextManager[None]: ...
 
 
-_HF = cast("_PdBookToolsHfModule", cast("object", importlib.import_module("pdomain_book_tools.hf")))
+DEFAULT_HF_REPO = "pdomain/pdomain-ocr-models"
+DEFAULT_DET_FILENAME = "detection/pdomain-all-detection-model-finetuned.pt"
+DEFAULT_RECO_FILENAME = "recognition/pdomain-all-recognition-model-finetuned.pt"
+LAYOUT_MODEL_FILES: tuple[str, ...] = (
+    "config.json",
+    "preprocessor_config.json",
+    "model.safetensors",
+)
+OCR_MODEL_SIDECARS: tuple[str, ...] = (".arch", ".vocab")
 
-DEFAULT_DET_FILENAME = _HF.DEFAULT_DET_FILENAME
-DEFAULT_HF_REPO = _HF.DEFAULT_HF_REPO
-DEFAULT_RECO_FILENAME = _HF.DEFAULT_RECO_FILENAME
-LAYOUT_MODEL_FILES = _HF.LAYOUT_MODEL_FILES
-OCR_MODEL_SIDECARS = _HF.OCR_MODEL_SIDECARS
-hf_download = _HF.hf_download
-short_revision = _HF.short_revision
-silence_transformers_load_chatter = _HF.silence_transformers_load_chatter
-suppress_hf_unauth_warning = _HF.suppress_hf_unauth_warning
-_resolve_layout_source_kwargs = _HF.resolve_layout_source
-_resolve_ocr_models_kwargs = _HF.resolve_ocr_models
+
+def short_revision(rev: str | None) -> str:
+    """Return ``rev[:8]`` or ``"latest"`` for display."""
+    if not rev:
+        return "latest"
+    return rev[:8] if len(rev) > 8 else rev
+
+
+def _load_hf_module() -> _PdBookToolsHfModule:
+    return cast(
+        "_PdBookToolsHfModule",
+        cast("object", importlib.import_module("pdomain_book_tools.hf")),
+    )
+
+
+_HF_DELEGATES: dict[str, str | None] = {
+    "_HF": None,
+    "hf_download": "hf_download",
+    "silence_transformers_load_chatter": "silence_transformers_load_chatter",
+    "suppress_hf_unauth_warning": "suppress_hf_unauth_warning",
+    "_resolve_layout_source_kwargs": "resolve_layout_source",
+    "_resolve_ocr_models_kwargs": "resolve_ocr_models",
+}
+
+
+def __getattr__(name: str) -> object:
+    if name not in _HF_DELEGATES:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    target = _HF_DELEGATES[name]
+    module = _load_hf_module()
+    return module if target is None else cast("object", getattr(module, target))
+
+
+def _hf_attr(name: str) -> object:
+    return cast("object", getattr(sys.modules[__name__], name))
 
 
 def prefetch_layout_files(repo: str, revision: str | None) -> object:
@@ -215,7 +256,7 @@ def prefetch_layout_files(repo: str, revision: str | None) -> object:
         repo,
         revision,
         LAYOUT_MODEL_FILES,
-        lambda: _HF.prefetch_layout_files(repo, revision),
+        lambda: _load_hf_module().prefetch_layout_files(repo, revision),
         guarded_download=guarded,
     )
 
@@ -261,7 +302,10 @@ def resolve_ocr_models(args: _HfArgs) -> tuple[Path, Path]:
     try:
 
         def resolve() -> tuple[Path, Path]:
-            return _resolve_ocr_models_kwargs(
+            resolve_kwargs = cast(
+                "Callable[..., tuple[Path, Path]]", _hf_attr("_resolve_ocr_models_kwargs")
+            )
+            return resolve_kwargs(
                 repo=args.hf_repo,
                 revision=args.model_version,
                 det_filename=args.det_filename,
@@ -338,23 +382,32 @@ def resolve_layout_source(args: _HfArgs) -> tuple[str | None, str | None, str]:
     if args.hf_layout_repo is not None:
         validate_hf_layout_repo(args.hf_layout_repo)
         return args.hf_layout_repo, None, f"{args.hf_layout_repo}@latest"
-    return _resolve_layout_source_kwargs(args.layout_model)
+    resolve_layout = cast(
+        "Callable[[str], tuple[str | None, str | None, str]]",
+        _hf_attr("_resolve_layout_source_kwargs"),
+    )
+    return resolve_layout(args.layout_model)
 
 
 def prefetch_default_models(*, revision: str, layout_model: str) -> None:
     """Cache the default OCR and layout files without loading the models."""
+    resolve_ocr = cast("Callable[..., tuple[Path, Path]]", _hf_attr("_resolve_ocr_models_kwargs"))
     _ = _prepare_remote_ocr_files(
         DEFAULT_HF_REPO,
         revision,
         DEFAULT_DET_FILENAME,
         DEFAULT_RECO_FILENAME,
-        lambda: _resolve_ocr_models_kwargs(
+        lambda: resolve_ocr(
             repo=DEFAULT_HF_REPO,
             revision=revision,
             det_filename=DEFAULT_DET_FILENAME,
             reco_filename=DEFAULT_RECO_FILENAME,
         ),
     )
-    layout_repo, layout_revision, _descriptor = _resolve_layout_source_kwargs(layout_model)
+    resolve_layout = cast(
+        "Callable[[str], tuple[str | None, str | None, str]]",
+        _hf_attr("_resolve_layout_source_kwargs"),
+    )
+    layout_repo, layout_revision, _descriptor = resolve_layout(layout_model)
     if layout_repo is not None:
         _ = prefetch_layout_files(layout_repo, layout_revision)

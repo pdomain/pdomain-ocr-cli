@@ -1,16 +1,12 @@
 from __future__ import annotations
 
 import os
-import shutil
-import subprocess
 import sys
-import tempfile
-import threading
-import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
+    import threading
     from collections.abc import Callable
 
 
@@ -33,6 +29,8 @@ def update_check_disabled(args: UpdateArgs) -> bool:
     if override in ("0", "false", "no", "off"):
         return True
 
+    import tomllib
+
     try:
         with _update_settings_path().open("rb") as settings:
             return tomllib.load(settings).get("auto_check") is not True
@@ -51,6 +49,8 @@ def _update_settings_path() -> Path:
 
 def save_auto_update_check(*, enabled: bool) -> Path:
     """Persist the automatic update check preference."""
+    import tempfile
+
     path = _update_settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as directory:
@@ -67,6 +67,8 @@ def start_update_check_thread(
 ) -> threading.Thread | None:
     if disabled:
         return None
+    import threading
+
     thread = threading.Thread(target=check_for_update, daemon=True)
     thread.start()
     return thread
@@ -110,6 +112,9 @@ def should_nudge_gpu_install(cache: dict[str, bool] | None = None) -> bool:
         cuda_torch = _cuda_torch_installed()
         if cuda_torch is None or cuda_torch:
             return False
+
+        import shutil
+        import subprocess
 
         if shutil.which("nvidia-smi") is None:
             return False

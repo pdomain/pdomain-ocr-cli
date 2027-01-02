@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 import math
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from pdomain_ocr_cli._ocr._batch_plan import positive_int
 from pdomain_ocr_cli._ocr._hf_models import (
@@ -16,7 +17,49 @@ from pdomain_ocr_cli._ocr._hf_models import (
     validate_hf_layout_repo,
     validate_local_layout_dir,
 )
-from pdomain_ocr_cli._updates._update_check import VERSION as _VERSION
+
+_FuncT = TypeVar("_FuncT")
+
+if TYPE_CHECKING:
+    from typing import override
+else:
+
+    def override(func: _FuncT) -> _FuncT:
+        return func
+
+
+class _LazyVersionAction(argparse.Action):
+    """Resolve package version only when ``--version`` is passed."""
+
+    def __init__(
+        self,
+        option_strings: list[str],
+        dest: str = argparse.SUPPRESS,
+        default: str = argparse.SUPPRESS,
+        help: str | None = None,
+    ) -> None:
+        super().__init__(
+            option_strings=option_strings,
+            dest=dest,
+            default=default,
+            nargs=0,
+            help=help,
+        )
+
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        _ = (namespace, values, option_string)
+        from pdomain_ocr_cli._updates._update_check import VERSION
+
+        _ = sys.stdout.write(f"{parser.prog} {VERSION}\n")
+        parser.exit()
+
 
 # The commit behind the Hugging Face tag v0.7. A tag can be moved; a commit cannot.
 DEFAULT_MODEL_REVISION = "8b7f9b31d55015d16febaa99ae1d42960904028c"
@@ -367,8 +410,7 @@ def parse_args() -> ParsedCliArgs:
     _ = general.add_argument("-h", "--help", action="help", help="Show this help and exit.")
     _ = general.add_argument(
         "--version",
-        action="version",
-        version=f"%(prog)s {_VERSION}",
+        action=_LazyVersionAction,
         help="Show the installed version and exit.",
     )
     _ = general.add_argument(

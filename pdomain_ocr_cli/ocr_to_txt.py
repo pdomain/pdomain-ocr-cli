@@ -2,15 +2,10 @@
 
 from __future__ import annotations
 
-import argparse
 import importlib
 import os
-import shutil as _shutil
-import subprocess as _subprocess
 import sys
 from contextlib import ExitStack
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as _installed_version
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -24,22 +19,6 @@ os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"] = os.environ.get(
 
 from pdomain_ocr_cli import _cli_args, _startup_notices
 from pdomain_ocr_cli._ocr import _hf_models
-from pdomain_ocr_cli._ocr._batch_plan import (
-    BatchPlanError,
-    build_batch_plan,
-)
-from pdomain_ocr_cli._ocr._batch_plan import (
-    collect_images as _collect_images,
-)
-from pdomain_ocr_cli._ocr._batch_run import run_batch_plan
-from pdomain_ocr_cli._ocr._hf_models import prefetch_default_models
-from pdomain_ocr_cli._ocr._model_security import model_security_warnings
-from pdomain_ocr_cli._ocr._ocr_startup import load_ocr_startup
-from pdomain_ocr_cli._ocr._pipeline import validate_extract_illustrations
-from pdomain_ocr_cli._ocr._policy import build_run_policy
-from pdomain_ocr_cli._ocr._runtime import RuntimeSetupError
-from pdomain_ocr_cli._updates._update_check import VERSION as _VERSION
-from pdomain_ocr_cli._updates._update_check import check_for_update as _check_for_update
 
 # Existing imports and patch points for installers, tests, and downstream callers.
 DEFAULT_DET_FILENAME = _hf_models.DEFAULT_DET_FILENAME
@@ -50,35 +29,71 @@ DEFAULT_MODEL_REVISION = _cli_args.DEFAULT_MODEL_REVISION
 parse_args = _cli_args.parse_args
 resolve_layout_source = _hf_models.resolve_layout_source
 resolve_ocr_models = _hf_models.resolve_ocr_models
-shutil = _shutil
-subprocess = _subprocess
 _env_truthy = _startup_notices.env_truthy
+
+_LAZY_ATTRS: dict[str, tuple[str, str | None]] = {
+    "_VERSION": ("pdomain_ocr_cli._updates._update_check", "VERSION"),
+    "_check_for_update": ("pdomain_ocr_cli._updates._update_check", "check_for_update"),
+    "_installed_version": ("importlib.metadata", "version"),
+    "shutil": ("shutil", None),
+    "subprocess": ("subprocess", None),
+}
 
 if TYPE_CHECKING:
     import threading
     from collections.abc import Callable
+    from types import ModuleType
+
+    _VERSION: str
+    _check_for_update: Callable[[], None]
+    _installed_version: Callable[[str], str]
+    shutil: ModuleType
+    subprocess: ModuleType
+
+
+def __getattr__(name: str) -> object:
+    target = _LAZY_ATTRS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attr_name = target
+    module = importlib.import_module(module_name)
+    return module if attr_name is None else cast("object", getattr(module, attr_name))
+
+
+def _module_attr(name: str) -> object:
+    return cast("object", getattr(sys.modules[__name__], name))
 
 
 class _FormatsModuleLike(Protocol):
     is_image_file: Callable[[Path], bool]
 
 
+_IS_IMAGE_FILE_CACHE: list[Callable[[Path], bool]] = []
+
+
 def _load_is_image_file() -> Callable[[Path], bool]:
-    module = cast(
-        "_FormatsModuleLike",
-        cast("object", importlib.import_module("pdomain_book_tools.image_processing.formats")),
-    )
-    return module.is_image_file
+    if not _IS_IMAGE_FILE_CACHE:
+        module = cast(
+            "_FormatsModuleLike",
+            cast("object", importlib.import_module("pdomain_book_tools.image_processing.formats")),
+        )
+        _IS_IMAGE_FILE_CACHE.append(module.is_image_file)
+    return _IS_IMAGE_FILE_CACHE[0]
 
 
-_IS_IMAGE_FILE = _load_is_image_file()
+def _default_is_image_file(path: Path) -> bool:
+    return _load_is_image_file()(path)
+
+
+_IS_IMAGE_FILE: Callable[[Path], bool] = _default_is_image_file
 
 
 def _start_update_check_thread(disabled: bool) -> threading.Thread | None:
     """Spawn the background GitHub-tag check unless suppressed."""
+    check_for_update = cast("Callable[[], None]", _module_attr("_check_for_update"))
     return _startup_notices.start_update_check_thread(
         disabled=disabled,
-        check_for_update=_check_for_update,
+        check_for_update=check_for_update,
     )
 
 
@@ -121,17 +136,23 @@ def _maybe_print_gpu_nudge() -> None:
 
 def collect_images(inputs: list[str], recursive: bool) -> list[Path]:
     """Expand files and directories into deduplicated image paths."""
+    from pdomain_ocr_cli._ocr._batch_plan import collect_images as _collect_images
+
     return _collect_images(inputs, recursive, is_image_file=_IS_IMAGE_FILE)
 
 
 def _download_models(argv: list[str]) -> int:
+    import argparse
+
     parser = argparse.ArgumentParser(
         prog="pdomain-ocr download-models",
         description="Cache the default detection, recognition, and layout files.",
     )
     _ = parser.parse_args(argv)
     try:
-        prefetch_default_models(revision=DEFAULT_MODEL_REVISION, layout_model=DEFAULT_LAYOUT_MODEL)
+        _hf_models.prefetch_default_models(
+            revision=DEFAULT_MODEL_REVISION, layout_model=DEFAULT_LAYOUT_MODEL
+        )
     except Exception as exc:  # noqa: BLE001  # Report download failures at the CLI boundary.
         print(f"Could not download default models: {exc}", file=sys.stderr)  # noqa: T201
         return 1
@@ -168,15 +189,21 @@ def main() -> None:
                 or (live.parent / ".pdomain-ocr-cli.in-use.lock").exists()
             )
         ):
+            from importlib.metadata import PackageNotFoundError
+
             from pdomain_ocr_cli._updates._update_worker import hold_installation
 
             try:
                 _ = installation.enter_context(hold_installation(live))
-                installed_version = _installed_version("pdomain-ocr-cli")
+                installed_version_fn = cast(
+                    "Callable[[str], str]", _module_attr("_installed_version")
+                )
+                installed_version = installed_version_fn("pdomain-ocr-cli")
             except (OSError, PackageNotFoundError, ValueError) as error:
                 print(f"ERROR: {error}", file=sys.stderr)  # noqa: T201  # CLI output
                 raise SystemExit(1) from error
-            if installed_version != _VERSION:
+            current_version = cast("str", _module_attr("_VERSION"))
+            if installed_version != current_version:
                 print(  # noqa: T201  # CLI output
                     "ERROR: pdomain-ocr changed during startup. Run the command again.",
                     file=sys.stderr,
@@ -190,6 +217,14 @@ def main() -> None:
 def _run_ocr() -> None:
     raw_args = parse_args()
     args = _cli_args.coerce_cli_args(raw_args)
+
+    from pdomain_ocr_cli._ocr._batch_plan import BatchPlanError, build_batch_plan
+    from pdomain_ocr_cli._ocr._batch_run import run_batch_plan
+    from pdomain_ocr_cli._ocr._model_security import model_security_warnings
+    from pdomain_ocr_cli._ocr._ocr_startup import load_ocr_startup
+    from pdomain_ocr_cli._ocr._pipeline import validate_extract_illustrations
+    from pdomain_ocr_cli._ocr._policy import build_run_policy
+    from pdomain_ocr_cli._ocr._runtime import RuntimeSetupError
 
     validate_extract_illustrations(args)
     policy = build_run_policy(args)
