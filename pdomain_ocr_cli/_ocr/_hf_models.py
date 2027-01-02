@@ -256,7 +256,7 @@ def prefetch_layout_files(repo: str, revision: str | None) -> object:
         repo,
         revision,
         LAYOUT_MODEL_FILES,
-        lambda: _load_hf_module().prefetch_layout_files(repo, revision),
+        lambda: cast("_PdBookToolsHfModule", _hf_attr("_HF")).prefetch_layout_files(repo, revision),
         guarded_download=guarded,
     )
 

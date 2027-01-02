@@ -135,6 +135,15 @@ def test_reco_descriptor_hf_path_with_custom_filename():
 
 
 def test_resolve_default_layout_source_is_pinned() -> None:
+    import pdomain_book_tools.hf as upstream_hf
+
+    assert _hf_models.DEFAULT_HF_REPO == upstream_hf.DEFAULT_HF_REPO
+    assert _hf_models.DEFAULT_DET_FILENAME == upstream_hf.DEFAULT_DET_FILENAME
+    assert _hf_models.DEFAULT_RECO_FILENAME == upstream_hf.DEFAULT_RECO_FILENAME
+    assert _hf_models.LAYOUT_MODEL_FILES == upstream_hf.LAYOUT_MODEL_FILES
+    assert _hf_models.OCR_MODEL_SIDECARS == upstream_hf.OCR_MODEL_SIDECARS
+    for rev in (None, "", "v0.6", "a" * 40):
+        assert _hf_models.short_revision(rev) == upstream_hf.short_revision(rev)
     assert resolve_layout_source(hf_args()) == (
         "CT2534/PP-DocLayout_plus-L",
         "32d3ea36944213ce46f157e9255852620e30eeca",
