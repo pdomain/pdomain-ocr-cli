@@ -1,5 +1,6 @@
 {
-  "written_sections": [
+  "written_sections": [],
+  "deleted_sections": [
     "repo-facts",
     "commands-and-gates",
     "writing-and-review"
