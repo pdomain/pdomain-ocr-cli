@@ -117,49 +117,58 @@ pdomain_release_main() {
         return 0
     fi
 
+    # Build the artifacts before pushing so a broken build never strands a
+    # public tag without release files. The local tag must exist first so
+    # hatch-vcs derives the release version from it; if the build fails we
+    # delete the local tag so the release can be re-run cleanly.
+    pdomain_build_release_artifacts "$VERSION" "${RELEASE_BUILD:-just build}"
+
     echo "Pushing $RELEASE_BRANCH and exact tag $VERSION to origin..."
     git push origin "$RELEASE_BRANCH"
     git push origin "$VERSION"
 
-    # Build the artifacts and create the GitHub Release locally. This step
-    # used to dispatch the release workflow; the workflows were removed on
-    # 2026-09-13 and this script is now the whole release path.
-    #
-    # The assets matter beyond the release page: the self-hosted indexes are
-    # generated from them, so a release with no assets publishes nothing
-    # installable. Override RELEASE_BUILD for a repo that does not build with
-    # `just build`, or set it to ":" for a repo that ships no artifacts.
-    RELEASE_BUILD=${RELEASE_BUILD:-just build}
-
-    if [ "$RELEASE_BUILD" != ":" ]; then
-        echo "Building release artifacts: $RELEASE_BUILD"
-        rm -rf dist
-        if ! sh -c "$RELEASE_BUILD"; then
-            echo "ERROR: Release build failed after tagging $VERSION." >&2
-            echo "       The tag is already pushed. Fix the build, then run:" >&2
-            echo "         gh release create $VERSION dist/* --generate-notes --verify-tag" >&2
-            exit 1
-        fi
-    fi
-
-    release_files=""
-    for f in dist/*.whl dist/*.tar.gz dist/*.tgz; do
-        [ -f "$f" ] && release_files="$release_files $f"
-    done
-
-    echo "Creating the GitHub Release for $VERSION..."
-    # shellcheck disable=SC2086  # deliberate word splitting over the asset list
-    if [ -n "$release_files" ]; then
-        gh release create "$VERSION" $release_files --generate-notes --verify-tag
-    else
-        gh release create "$VERSION" --generate-notes --verify-tag
-        echo "No build artifacts to attach; released the tag alone."
-    fi
+    pdomain_create_github_release "$VERSION"
 
     echo ""
     echo "Released $VERSION."
     if [ -n "${RELEASE_REPO:-}" ]; then
         echo "Release page: https://github.com/$RELEASE_REPO/releases/tag/$VERSION"
+    fi
+}
+
+pdomain_build_release_artifacts() {
+    version=$1
+    release_build=$2
+    if [ "$release_build" = ":" ]; then
+        return 0
+    fi
+    echo "Building release artifacts: $release_build"
+    rm -rf dist
+    if ! sh -c "$release_build"; then
+        if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            git tag -d "$version" >/dev/null
+        fi
+        echo "ERROR: Release build failed for $version." >&2
+        echo "       Deleted local tag $version; nothing was pushed to origin." >&2
+        echo "       Fix the build and re-run the release." >&2
+        exit 1
+    fi
+}
+
+pdomain_create_github_release() {
+    version=$1
+    release_files=""
+    for f in dist/*.whl dist/*.tar.gz dist/*.tgz; do
+        [ -f "$f" ] && release_files="$release_files $f"
+    done
+
+    echo "Creating the GitHub Release for $version..."
+    # shellcheck disable=SC2086  # deliberate word splitting over the asset list
+    if [ -n "$release_files" ]; then
+        gh release create "$version" $release_files --generate-notes --verify-tag
+    else
+        gh release create "$version" --generate-notes --verify-tag
+        echo "No build artifacts to attach; released the tag alone."
     fi
 }
 
